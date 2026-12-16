@@ -1,4 +1,5 @@
 
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit;
 using UnityEngine.XR.Interaction.Toolkit.Interactables;
@@ -10,6 +11,12 @@ using UnityEditor.SceneManagement;
 
 public class ChainGenerator : MonoBehaviour
 {
+    public enum JointType
+    {
+        Configurable,
+        Fixed
+    }
+
     [Header("References")]
     [SerializeField] private Transform spawnOrigin;
     [SerializeField] private GameObject linkPrefab;
@@ -36,6 +43,53 @@ public class ChainGenerator : MonoBehaviour
     [SerializeField, Min(1)] private int solverIterations = 20;
     [SerializeField, Min(1)] private int solverVelocityIterations = 12;
 
+    [Header("Joint Settings")]
+    [Tooltip("When disabled, generated links have no joints.")]
+    [SerializeField] private bool enableJointRetention = false;
+
+    [SerializeField] private JointType jointType = JointType.Configurable;
+
+    [Tooltip("Allow connected links to collide with each other.")]
+    [SerializeField] private bool jointEnableCollision = false;
+
+    [Tooltip("Force required to break a joint. Infinity prevents force-based breaking.")]
+    [SerializeField, Min(0f)] private float jointBreakForce = Mathf.Infinity;
+
+    [Tooltip("Torque required to break a joint. Infinity prevents torque-based breaking.")]
+    [SerializeField, Min(0f)] private float jointBreakTorque = Mathf.Infinity;
+
+    [Header("Configurable Joint - Linear Motion")]
+    [SerializeField] private ConfigurableJointMotion linearXMotion = ConfigurableJointMotion.Locked;
+    [SerializeField] private ConfigurableJointMotion linearYMotion = ConfigurableJointMotion.Locked;
+    [SerializeField] private ConfigurableJointMotion linearZMotion = ConfigurableJointMotion.Locked;
+
+    [Header("Configurable Joint - Angular Motion")]
+    [SerializeField] private ConfigurableJointMotion angularXMotion = ConfigurableJointMotion.Limited;
+    [SerializeField] private ConfigurableJointMotion angularYMotion = ConfigurableJointMotion.Limited;
+    [SerializeField] private ConfigurableJointMotion angularZMotion = ConfigurableJointMotion.Limited;
+
+    [SerializeField, Range(-180f, 0f)] private float angularXLowLimit = -25f;
+    [SerializeField, Range(0f, 180f)] private float angularXHighLimit = 25f;
+    [SerializeField, Range(0f, 180f)] private float angularYLimit = 25f;
+    [SerializeField, Range(0f, 180f)] private float angularZLimit = 25f;
+
+    [Header("Configurable Joint - Angular Limit Spring")]
+    [SerializeField, Min(0f)] private float angularLimitSpring = 0f;
+    [SerializeField, Min(0f)] private float angularLimitDamper = 0f;
+
+    [Header("Configurable Joint - Axes")]
+    [SerializeField] private Vector3 jointAxis = Vector3.right;
+    [SerializeField] private Vector3 jointSecondaryAxis = Vector3.up;
+
+    [Header("Configurable Joint - Solver")]
+    [SerializeField] private JointProjectionMode projectionMode = JointProjectionMode.None;
+    [SerializeField, Min(0f)] private float projectionDistance = 0.01f;
+    [SerializeField, Range(0f, 180f)] private float projectionAngle = 5f;
+    [SerializeField] private bool enablePreprocessing = true;
+
+    [Header("Diagnostics")]
+    [SerializeField] private bool logJointAnchors = false;
+
     private const string GeneratedLinkPrefix = "Chain_Link_";
 
 #if UNITY_EDITOR
@@ -44,7 +98,6 @@ public class ChainGenerator : MonoBehaviour
     /// Generates the complete chain in Edit Mode.
     /// Never called automatically during Play Mode.
     /// </summary>
-
     public void GenerateChainInEditor()
     {
         if (Application.isPlaying)
@@ -97,6 +150,10 @@ public class ChainGenerator : MonoBehaviour
         }
 
         Mesh sharedMesh = null;
+
+        // Store successfully configured rigidbodies.
+        List<Rigidbody> generatedBodies =
+            new List<Rigidbody>(linkCount);
 
         for (int i = 0; i < linkCount; i++)
         {
@@ -226,19 +283,136 @@ public class ChainGenerator : MonoBehaviour
                 meshGenerator,
                 interactionLayer);
 
+            generatedBodies.Add(rb);
+
             EditorUtility.SetDirty(link);
         }
 
+        // Synchronize all generated Rigidbody transforms before
+        // calculating world-space centres of mass and joint anchors.
         Physics.SyncTransforms();
+
+        // Connect links only after all links have been generated.
+        if (enableJointRetention)
+        {
+            GenerateLinkJoints(generatedBodies);
+        }
+
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
 
         EditorSceneManager.MarkSceneDirty(gameObject.scene);
 
+        Physics.SyncTransforms();
+
         Debug.Log(
-            $"Complete chain generated: {linkCount} links, 1 shared mesh asset.",
+            $"Complete chain generated: {generatedBodies.Count} links, " +
+            $"1 shared mesh asset, " +
+            $"{(enableJointRetention ? Mathf.Max(0, generatedBodies.Count - 1) : 0)} joints.",
             this);
+
+    }
+
+
+    private void GenerateLinkJoints(List<Rigidbody> bodies)
+    {
+        if (bodies == null || bodies.Count < 2)
+            return;
+
+        for (int i = 0; i < bodies.Count - 1; i++)
+        {
+            Rigidbody bodyA = bodies[i];
+            Rigidbody bodyB = bodies[i + 1];
+
+            if (bodyA == null || bodyB == null)
+                continue;
+
+            Vector3 worldAnchor =
+                (bodyA.worldCenterOfMass + bodyB.worldCenterOfMass) * 0.5f;
+
+            if (jointType == JointType.Fixed)
+            {
+                FixedJoint joint = Undo.AddComponent<FixedJoint>(bodyA.gameObject);
+                joint.connectedBody = bodyB;
+                joint.autoConfigureConnectedAnchor = false;
+                joint.anchor = bodyA.transform.InverseTransformPoint(worldAnchor);
+                joint.connectedAnchor = bodyB.transform.InverseTransformPoint(worldAnchor);
+                joint.enableCollision = jointEnableCollision;
+                joint.breakForce = jointBreakForce;
+                joint.breakTorque = jointBreakTorque;
+                EditorUtility.SetDirty(joint);
+                EditorUtility.SetDirty(bodyA);
+
+                if (logJointAnchors)
+                    LogJointAnchors(joint);
+            }
+            else
+            {
+                ConfigurableJoint joint = Undo.AddComponent<ConfigurableJoint>(bodyA.gameObject);
+                joint.connectedBody = bodyB;
+                joint.autoConfigureConnectedAnchor = false;
+                joint.anchor = bodyA.transform.InverseTransformPoint(worldAnchor);
+                joint.connectedAnchor = bodyB.transform.InverseTransformPoint(worldAnchor);
+
+                joint.xMotion = linearXMotion;
+                joint.yMotion = linearYMotion;
+                joint.zMotion = linearZMotion;
+                joint.angularXMotion = angularXMotion;
+                joint.angularYMotion = angularYMotion;
+                joint.angularZMotion = angularZMotion;
+
+                SoftJointLimit lowX = joint.lowAngularXLimit;
+                lowX.limit = angularXLowLimit;
+                joint.lowAngularXLimit = lowX;
+
+                SoftJointLimit highX = joint.highAngularXLimit;
+                highX.limit = angularXHighLimit;
+                joint.highAngularXLimit = highX;
+
+                SoftJointLimit yLimit = joint.angularYLimit;
+                yLimit.limit = angularYLimit;
+                joint.angularYLimit = yLimit;
+
+                SoftJointLimit zLimit = joint.angularZLimit;
+                zLimit.limit = angularZLimit;
+                joint.angularZLimit = zLimit;
+
+                SoftJointLimitSpring xSpring = joint.angularXLimitSpring;
+                xSpring.spring = angularLimitSpring;
+                xSpring.damper = angularLimitDamper;
+                joint.angularXLimitSpring = xSpring;
+
+                SoftJointLimitSpring yzSpring = joint.angularYZLimitSpring;
+                yzSpring.spring = angularLimitSpring;
+                yzSpring.damper = angularLimitDamper;
+                joint.angularYZLimitSpring = yzSpring;
+
+                Vector3 axis = jointAxis.sqrMagnitude > 0.0001f ? jointAxis.normalized : Vector3.right;
+                Vector3 secondary = jointSecondaryAxis;
+                secondary = Vector3.ProjectOnPlane(secondary, axis);
+                if (secondary.sqrMagnitude < 0.0001f)
+                    secondary = Vector3.ProjectOnPlane(Vector3.up, axis);
+                if (secondary.sqrMagnitude < 0.0001f)
+                    secondary = Vector3.ProjectOnPlane(Vector3.forward, axis);
+
+                joint.axis = axis;
+                joint.secondaryAxis = secondary.normalized;
+                joint.projectionMode = projectionMode;
+                joint.projectionDistance = projectionDistance;
+                joint.projectionAngle = projectionAngle;
+                joint.enablePreprocessing = enablePreprocessing;
+                joint.enableCollision = jointEnableCollision;
+                joint.breakForce = jointBreakForce;
+                joint.breakTorque = jointBreakTorque;
+
+                if (logJointAnchors)
+                    LogJointAnchors(joint);
+
+                EditorUtility.SetDirty(joint);
+                EditorUtility.SetDirty(bodyA);
+            }
+        }
     }
 
 
@@ -259,6 +433,7 @@ public class ChainGenerator : MonoBehaviour
 
         return link;
     }
+
 
     private void ConfigureColliders(
         GameObject link,
@@ -295,7 +470,7 @@ public class ChainGenerator : MonoBehaviour
                 continue;
             }
 
-            collider.enabled = false;
+            collider.enabled = true;
         }
 
         if (generateCompoundColliders)
@@ -361,14 +536,15 @@ public class ChainGenerator : MonoBehaviour
         EditorUtility.SetDirty(grabInteractable);
     }
 
+
     private void ConfigureRigidbody(Rigidbody rb)
     {
         rb.mass = linkMass;
         rb.useGravity = true;
         rb.isKinematic = false;
 
-        rb.linearDamping = 0f;
-        rb.angularDamping = 0.05f;
+       //rb.linearDamping = 0f;
+        //rb.angularDamping = 0.05f;
 
         rb.interpolation =
             RigidbodyInterpolation.Interpolate;
@@ -381,6 +557,7 @@ public class ChainGenerator : MonoBehaviour
 
         EditorUtility.SetDirty(rb);
     }
+
 
     private void SetLayerRecursively(
         GameObject target,
@@ -396,6 +573,7 @@ public class ChainGenerator : MonoBehaviour
         }
     }
 
+
     private void RemoveGeneratedLinks()
     {
         for (int i = transform.childCount - 1; i >= 0; i--)
@@ -409,6 +587,7 @@ public class ChainGenerator : MonoBehaviour
         }
     }
 
+
     private string GetMeshFolderPath()
     {
         string safeName =
@@ -416,6 +595,7 @@ public class ChainGenerator : MonoBehaviour
 
         return $"Assets/GeneratedChainAssets/{safeName}_Meshes";
     }
+
 
     private void EnsureAssetFolder(string folderPath)
     {
@@ -438,12 +618,13 @@ public class ChainGenerator : MonoBehaviour
         }
     }
 
+
     public void DeleteGeneratedChain()
     {
         if (Application.isPlaying)
             return;
 
-        // Delete generated chain links.
+        // Delete generated chain links and their joints.
         RemoveGeneratedLinks();
 
         // Delete this generator's dedicated mesh folder and all its contents.
@@ -463,5 +644,57 @@ public class ChainGenerator : MonoBehaviour
             this);
     }
 
+    private void LogJointAnchors(Joint joint)
+    {
+        Rigidbody bodyA = joint.GetComponent<Rigidbody>();
+        Rigidbody bodyB = joint.connectedBody;
+
+        if (bodyA == null || bodyB == null)
+            return;
+
+        Vector3 worldAnchorA =
+            bodyA.transform.TransformPoint(joint.anchor);
+
+        Vector3 worldAnchorB =
+            bodyB.transform.TransformPoint(joint.connectedAnchor);
+
+        float anchorDistance =
+            Vector3.Distance(worldAnchorA, worldAnchorB);
+
+        float distanceFromCenterA =
+            Vector3.Distance(worldAnchorA, bodyA.worldCenterOfMass);
+
+        float distanceFromCenterB =
+            Vector3.Distance(worldAnchorB, bodyB.worldCenterOfMass);
+
+        Debug.Log(
+            $"========== JOINT DIAGNOSTICS ==========\n" +
+
+            $"Joint: {bodyA.name} -> {bodyB.name}\n\n" +
+
+            $"BODY A\n" +
+            $"Transform Position: {bodyA.transform.position}\n" +
+            $"World COM: {bodyA.worldCenterOfMass}\n" +
+            $"Local COM: {bodyA.centerOfMass}\n" +
+            $"Local Anchor: {joint.anchor}\n" +
+            $"World Anchor: {worldAnchorA}\n" +
+            $"Anchor-to-COM Distance: {distanceFromCenterA:F4}\n\n" +
+
+            $"BODY B\n" +
+            $"Transform Position: {bodyB.transform.position}\n" +
+            $"World COM: {bodyB.worldCenterOfMass}\n" +
+            $"Local COM: {bodyB.centerOfMass}\n" +
+            $"Local Anchor: {joint.connectedAnchor}\n" +
+            $"World Anchor: {worldAnchorB}\n" +
+            $"Anchor-to-COM Distance: {distanceFromCenterB:F4}\n\n" +
+
+            $"ANCHOR ALIGNMENT\n" +
+            $"Anchor Distance: {anchorDistance:F6}\n" +
+            $"=======================================",
+            joint);
+    }
+
 #endif
+
+
 }

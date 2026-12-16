@@ -18,6 +18,7 @@ public class ChainLinkMeshGenerator : MonoBehaviour
     /// Generates the link mesh when explicitly called by the Editor generator.
     /// Does not run automatically at runtime.
     /// </summary>
+    [ContextMenu("GenerateMesh")]
     public Mesh GenerateMesh()
     {
         float radius = outerWidth * 0.5f - wireRadius;
