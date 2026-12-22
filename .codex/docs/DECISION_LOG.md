@@ -81,3 +81,23 @@ No technical implementation approaches were confirmed as rejected in the inspect
 - **Recommendation:** Use three central responsibilities: `DemoFlowCoordinator` for session and guided operation sequence, `InstallationPlacementController` for AR plane candidate/preview/confirmation/anchor lifecycle, and `DemoUIController` for the quick menu, world-space guidance, contextual and completion feedback. Let operation-local adapters report completion to the flow coordinator; do not introduce a separate global completion manager initially.
 - **Rationale:** LoadStable already has AR Foundation plane/anchor components and shared XRI interaction setup, while its sample coaching references are disabled/null. Separating operation mechanics from UI avoids task success being coupled to template UI.
 - **Constraints:** Horizontal plane detection does not identify the physical floor; the Ground MeshCollider is not physical floor detection. Require user confirmation and validation for seated and standing use. Anchor persistence and approved installation footprint remain unknown. The frozen chain cannot be changed under this proposal.
+
+## D-007 — Confirmed full MR flow and operation requirements (2026-12-21)
+
+- Status: Confirmed user requirements; not implemented.
+- Flow: Application Launch → MR Initialisation → Floor Detection → Installation Placement → Start Scenario → Handwheel Operation → Chain Locking → Wedge Placement (two wedges) → Load Stabilisation Completed → Restart Scenario.
+- Requirements: floor identification from existing Meta room data, no obstacle-boundary constraint or arbitrary XR Origin movement; two-hand configurable handwheel with accumulated angle and lockout; independent bogie-wrap/under-track chain validation before endpoint checks and logical snap; two correctly placed wedges; shared UI separate from mechanics; coordinator-controlled progression, completion and restart. Full details are in PROJECT_OVERVIEW.md.
+- Constraints: no invented railway procedures/tolerances/acceptance criteria; use approved RDSO sources. Frozen chain constraints remain active.
+
+## R-006 — Candidate decomposition and delivery sequence
+- Status: Proposal only; not a confirmed technical decision.
+- Proposal: resolve API/criteria questions; implement floor and installation placement; establish shared UI/coordinator contract; implement handwheel, chain validation, then two-wedge placement; validate the full flow and restart.
+- Candidate components: placement controller, coordinator, handwheel controller, chain validation adapters, wedge controller and UI presenter. Names/boundaries are illustrative.
+- Guardrail: chain integration must preserve the frozen prototype unless explicitly authorized; stop if required validation cannot be done non-invasively.
+
+## Open questions and deferred work
+See SYSTEM_ARCHITECTURE.md for Scene Understanding support/lifecycle, placement and anchor behavior, handwheel reference/arbitration, chain evidence/thresholds, wedge targets/tolerances, and UI/restart semantics. Deferred from initial implementation: Meta gesture teleportation/automatic locomotion decisions; chain physics optimization including grab-force and displacement limiting. These are separate future milestones.
+
+## Functional specification reference
+
+USER_FLOW.md captures the confirmed user experience and explicitly labels proposals, open decisions, and deferred work. This reference does not convert proposed APIs or component designs into decisions.

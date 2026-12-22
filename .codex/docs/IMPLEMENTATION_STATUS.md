@@ -29,3 +29,13 @@ Status labels describe implementation evidence, not testing: **Implemented** mea
 - No new feature is marked tested or verified. Editor hierarchy inspection confirms serialized scene configuration only; see `TESTING_STATUS.md` for verification evidence status.
 - The SampleScene GoalManager source scripts a welcome → find surfaces → tap surface → end onboarding progression. It enables plane visualization/plane tracking and waits for an ObjectSpawner spawn event for the tap goal. This is verified code configuration; functional runtime execution was not tested, and the contact trigger's serialized event list is empty.
 - The interaction order is confirmed as Handwheel Operation → Chain Locking → Wedge Placement → Completion. Obtain approved RDSO procedure/acceptance sources before defining operation mechanics or completion criteria. Keep each operation modular and UI state separate from operation logic.
+
+## Confirmed scope update (2026-12-21)
+
+The confirmed flow and behavior requirements are documented in PROJECT_OVERVIEW.md and DECISION_LOG.md. This update records scope only. Planned/not implemented: Meta room-data floor detection and 1:1 placement; Start/restart flow; two-hand configurable handwheel and accumulated-angle lockout/feedback; chain kinematic/no-gravity start, physics-on-grab, independent route checks and gated endpoint logical snap; two under-wheel wedge targets with completion gated on both; shared UI and coordinator progression.
+
+Exact technical choices remain open in SYSTEM_ARCHITECTURE.md. The chain prototype remains frozen; no implementation may alter its geometry, joints, colliders, physics, scripts or generator without explicit authorization. Deferred: Meta gesture teleportation/automatic locomotion decisions and chain physics optimization (grab-force/displacement limiting). No feature is marked implemented or tested by this documentation update.
+
+## Functional specification reference
+
+USER_FLOW.md defines the requested behavior. Requirements listed there remain planned until implementation evidence is recorded here and validation evidence is recorded in TESTING_STATUS.md.

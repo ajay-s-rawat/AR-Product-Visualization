@@ -138,3 +138,28 @@ The selected demo order is **Handwheel Operation → Chain Locking → Wedge Pla
 - Are the inactive Boggie/Environment objects intentionally hidden, and is `Main Camera` root intentionally disabled?
 - Should the generic object-spawner be removed/replaced in the future app architecture, or is contact-based placement still required?
 - Standalone passthrough visibility remains unresolved; investigation is deferred.
+
+## Approved scope update (2026-12-21)
+
+Current confirmed flow: Application Launch → MR Initialisation → Floor Detection → Installation Placement → Start Scenario → Handwheel Operation → Chain Locking → Wedge Placement (two wedges) → Load Stabilisation Completed → Restart Scenario. Earlier architecture proposals that conflict with this flow are superseded for future planning; the audit evidence above remains an audit of existing configuration.
+
+Confirmed responsibilities/behavior: use Meta room data to identify floor without constraining the 1:1 installation to walls, furniture or obstacles; do not move XR Origin arbitrarily for placement. Support two-hand handwheel operation, configurable direction and accumulated target angle, then lock and notify on success. Chain routing checks are independent (bogie-cylinder wrap and under-track); endpoint proximity/orientation and logical snap are gated on both. Reuse the frozen chain and grabbing implementation. Require two correctly snapped under-wheel wedges. Keep shared SampleScene-derived UI separate from mechanics; operations report completion to a shared coordinator that sequences, completes and restarts.
+
+### Proposed solutions (not adopted)
+Candidate components: floor/installation placement controller, scenario coordinator, handwheel operation controller, independent chain route validation adapters, two-target wedge placement controller, UI presenter. These are design suggestions only. Reuse SampleScene APIs/assets only after compatibility checks. Any chain adapter must be non-invasive unless the frozen-chain constraint is explicitly changed.
+
+### Unresolved technical decisions
+- Installed Scene Understanding API/build-profile support, room-data lifecycle, floor selection and fallback when room data is unavailable.
+- Installation origin/orientation/scale, preview/confirmation/reposition, and anchor persistence across restart; how to ignore room boundaries while keeping placement floor based.
+- Handwheel reference frame, user-view definition of clockwise, two-hand arbitration, tracking-loss/reversal handling.
+- Approved route evidence and thresholds, endpoint proximity/orientation, and whether the frozen prototype exposes enough state for external validators.
+- Wedge asset/target transforms, snap tolerances/orientation and retry/removal behavior.
+- Start/next/completion/restart UI semantics and optional audio.
+Resolve with project evidence, user decisions, or approved RDSO sources. No operational values are inferred.
+
+### Deferred from initial implementation
+Meta hand-gesture teleportation and automatic locomotion decisions; chain physics optimization including grab-force and displacement limiting.
+
+## Functional specification reference
+
+USER_FLOW.md is the detailed user-facing functional specification. It distinguishes confirmed behavior requirements from proposed integration design, unresolved decisions, and deferred work. Architecture proposals in this file must remain consistent with that specification.

@@ -44,3 +44,21 @@ Each operation is planned as a modular unit, independent of UI presentation, and
 ## Evidence and unknowns
 
 Unity version and package declarations are verified from project files; scene hierarchy and serialized component/prefab references were inspected in the Unity Editor and project assets. Runtime behavior, Android build, Quest 3 device behavior, and the cause of passthrough visibility remain unverified. The project target and scope are from root `AGENTS.md` and supplied project context. See `SYSTEM_ARCHITECTURE.md` for audit evidence and `TESTING_STATUS.md` for verification status.
+
+## Approved implementation scope (2026-12-21)
+
+Confirmed user flow: Application Launch → MR Initialisation → Floor Detection → Installation Placement → Start Scenario → Handwheel Operation → Chain Locking → Wedge Placement (two wedges) → Load Stabilisation Completed → Restart Scenario. This extends the prior operation-only sequence. The behavior is confirmed; implementation has not started.
+
+Confirmed requirements:
+- Reuse Meta Quest Scene Understanding from SampleScene where appropriate and existing Meta room data to identify floor. Floor detection supports positioning. Walls, furniture, and obstacle bounds must not restrict the 1:1 railway installation. Placement must not depend on arbitrary XR Origin movement.
+- Handwheel: two-hand interaction; Inspector-configurable Clockwise/Anticlockwise; configurable accumulated target angle including 360, 720, 1080 degrees and arbitrary values; lock on success; UI feedback and optional audio.
+- Chain: reuse procedural/grabbing implementation; initially kinematic with gravity off; enable physics on grab. Independently validate wrapping the designated bogie cylinder and routing under the track. Only after both, allow logical endpoint snap with proximity and orientation validation. No physical padlock initially.
+- Wedges: spawn through existing hand menu; two predefined under-wheel targets; grab, align and snap; complete only when both are placed correctly.
+- Shared UI: reuse SampleScene UI/hand-menu templates for instructions, completion, optional sound and next-instruction controls. Keep presentation separate from mechanics.
+- Coordinator: sequence Handwheel → Chain Locking → Wedge Placement; receive operation completion; control progression, final completion and restart.
+
+Proposed technical solutions, unresolved questions, and deferred work are tracked separately in SYSTEM_ARCHITECTURE.md, DEVELOPMENT_ROADMAP.md and DECISION_LOG.md. Deferred: Meta hand-gesture teleportation and automatic locomotion decisions; chain physics optimization including grab-force and displacement limiting. Do not invent railway procedures, tolerances, or acceptance criteria; use approved RDSO documentation.
+
+## Detailed functional specification
+
+The complete user experience and state gates are specified in USER_FLOW.md. This overview is a summary; USER_FLOW.md is the detailed functional reference.

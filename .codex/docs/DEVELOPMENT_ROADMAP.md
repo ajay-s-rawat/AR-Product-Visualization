@@ -6,12 +6,9 @@ This roadmap records the interaction-focused demo scope and sequencing. It does 
 
 ## Milestones and priorities
 
-1. **Establish an inspectable baseline — priority: high.** Confirm active scenes, XR setup, component/script relationships, and current status of each interaction in Unity and source files.
-2. **Chain locking interaction — priority: high.** Progress the demo interaction using the existing temporary chain prototype. The prototype is currently frozen; any change to its geometry, joints, colliders, physics, scripts, or generator requires explicit authorization.
-3. **Wedge placement interaction — priority: high.** Define and implement the demonstration interaction from approved project requirements. No railway procedure or acceptance tolerance is specified here.
-4. **Wheel knob rotation interaction — priority: high.** Define and implement the demonstration interaction from approved project requirements.
-5. **Validation on target — priority: high.** Record Editor results, Android build results, and Quest 3 device results separately with evidence.
-6. **Standalone passthrough visibility investigation — deferred.** The issue remains unresolved. Resume investigation when prioritized; no cause or solution is claimed.
+Current confirmed flow: Application Launch → MR Initialisation → Floor Detection → Installation Placement → Start Scenario → Handwheel Operation → Chain Locking → Wedge Placement (two wedges) → Load Stabilisation Completed → Restart Scenario. Proposed delivery milestones are: (1) requirements and compatibility gate; (2) MR initialisation and floor-based installation placement; (3) shared coordinator/UI foundation; (4) handwheel operation; (5) chain locking through non-invasive validation; (6) two-wedge placement; (7) integrated validation and evidence. Details and unresolved decisions are recorded in the approved scope update below.
+
+Deferred from initial implementation: Meta hand-gesture teleportation and automatic locomotion decisions; chain physics optimization, including grab-force and displacement limiting.
 
 ## Planning constraints
 
@@ -19,7 +16,7 @@ This roadmap records the interaction-focused demo scope and sequencing. It does 
 - Do not change packages, build settings, project-wide XR configuration, scenes, or prefabs without the approvals required by root `AGENTS.md`.
 - Update `IMPLEMENTATION_STATUS.md` and `TESTING_STATUS.md` as work and evidence change.
 
-## Milestone 1 — UI/UX reuse and application foundation
+## 2026-12-19 milestone draft (superseded by the approved scope update below)
 
 All items below are **planned**, not implemented. Work requires explicit implementation approval. New Unity assets belong under `Assets/LoadStable/`. Keep the temporary chain prototype frozen. Procedures and task acceptance criteria must come from approved RDSO documentation.
 
@@ -50,3 +47,21 @@ The confirmed interaction sequence is **Handwheel Operation → Chain Locking �
 ### Deferred
 
 Standalone passthrough visibility remains unresolved and investigation is deferred. No cause or remedy is claimed.
+
+## Confirmed scope and proposed milestone order (2026-12-21)
+
+This section supersedes conflicting 2026-12-19 draft sequencing earlier in this file, especially the introduction → chain → wedge → wheel transition and table. Confirmed flow: Application Launch → MR Initialisation → Floor Detection → Installation Placement → Start Scenario → Handwheel Operation → Chain Locking → Wedge Placement (two wedges) → Load Stabilisation Completed → Restart Scenario. Requirements are confirmed; implementation remains planned.
+
+1. Requirements/compatibility gate: resolve open questions in SYSTEM_ARCHITECTURE.md, inspect Scene Understanding APIs and build-profile support, confirm SampleScene compatibility, and obtain approved RDSO operational criteria.
+2. MR initialisation and installation placement: identify floor from Meta room data, place the 1:1 installation without obstacle-boundary constraints or arbitrary XR Origin movement.
+3. Shared coordinator/UI foundation: adapt SampleScene UI and hand-menu templates into app-owned assets under Assets/LoadStable/. Keep UI presentation independent from mechanics.
+4. Handwheel: two hands, configurable direction and target angle, accumulated rotation, success lockout, UI and optional audio feedback.
+5. Chain locking: preserve frozen prototype; independently validate cylinder wrap and under-track routing, then endpoint proximity/orientation and logical snap. If validation requires modifying the frozen chain, stop for a scope decision.
+6. Two wedges: existing hand-menu spawn, two under-wheel targets, grab/alignment/snap, completion only after both.
+7. Integrated validation: full flow and restart; report Editor, Build and Quest 3 Device verification separately and only with evidence.
+
+This ordering is proposed delivery planning, not a further user requirement. APIs, assets, thresholds and restart semantics remain open. Deferred future milestones: Meta gesture teleportation/automatic locomotion decisions and chain physics optimization (grab-force/displacement limiting). Do not invent railway criteria or modify scenes/prefabs/project-wide settings without required approval.
+
+## Functional specification reference
+
+Use USER_FLOW.md as the detailed behavior and acceptance-scope reference when planning milestones. This roadmap's milestone order is proposed delivery sequencing, not added functional scope.
