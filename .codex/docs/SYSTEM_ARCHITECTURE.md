@@ -163,3 +163,87 @@ Meta hand-gesture teleportation and automatic locomotion decisions; chain physic
 ## Functional specification reference
 
 USER_FLOW.md is the detailed user-facing functional specification. It distinguishes confirmed behavior requirements from proposed integration design, unresolved decisions, and deferred work. Architecture proposals in this file must remain consistent with that specification.
+
+## MR foundation corrections: pressable UI, fixed installation and destinations (2026-12-22)
+
+This section supersedes the Milestone 1 placement-adjustment and generic-button details below.
+
+### Pressable UI reuse
+
+LoadStable references the existing `Assets/MRTemplateAssets/Prefabs/UI/ListItemButton.prefab` at runtime and instantiates app-specific buttons for Space Setup/retry, placement confirmation, Start Scenario, Next Instruction and Restart Scenario. The original prefab and SampleScene remain unchanged. The prefab retains its UGUI `Button`, `AudioSource`, `EventTrigger`, and `XRPokeFollowAffordanceFill` visual response. The generated world-space Canvas uses both `GraphicRaycaster` and `TrackedDeviceGraphicRaycaster`; the existing `XRUIInputModule`, XR poke interactors and near/far interactors remain in use. The template button's `XRPokeFollowAffordanceFill` finds the raycaster's poke state provider in the Canvas ancestry. Button `onClick` listeners are assigned by the app controller.
+
+The controller exposes presentation events for operation instructions/Next Instruction and final completion/Restart Scenario. These presentation hooks do not implement operation mechanics, scenario ordering or restart logic.
+
+### Fixed installation root and local navigation points
+
+`Enironment` is the installation root because it parents both `Boggie` and `TrainTracks`. The placement controller uses this configured Transform, applies the detected floor Transform plus Inspector-configured local offset/yaw, and exposes no user translation/rotation controls. `Boggie` and `TrainTracks` stay children of the same root and their relative local transforms are not changed.
+
+`Enironment/Operation Destinations` contains four independent child Transforms:
+
+| Destination | Initial local position (metres) | Local facing |
+|---|---:|---:|
+| `HandwheelPosition` | (3.65, 0, 1.40) | Y = -90 degrees |
+| `ChainPosition` | (3.65, 0, 3.50) | Y = -90 degrees |
+| `LeftWedgePosition` | (3.65, 0, 2.54) | Y = -90 degrees |
+| `RightWedgePosition` | (3.65, 0, 0.28) | Y = -90 degrees |
+
+These are initial navigation defaults relative to the installation root and are independently adjustable in the Inspector. The two wedge destinations were seeded near the two wheel assembly locations found in the bogie model; they are player standing locations, not wedge placement targets or railway acceptance criteria. Validate/refine destination comfort and exact operation-side positions on the installation and Quest 3.
+
+`NavigateTo(OperationDestination)` resolves the chosen child Transform's current world position and rotation, then queues an XRI `TeleportRequest` through the existing `TeleportationProvider` using `MatchOrientation.TargetUpAndForward`. The provider is under the configured XROrigin and uses the existing LocomotionMediator. The controller never writes to the tracked Camera Transform. A later Scenario Flow Manager may request Handwheel â†’ Chain â†’ Left Wedge â†’ Right Wedge; no operation controller or flow manager is included here.
+
+### Microgesture and table contact
+
+The installed manifest/cache contains Unity XRI 3.6.1, Meta OpenXR 2.6.1 and XR Hands 1.9.0, but no Meta XR Interaction SDK package. A source search found no Microgesture Locomotion API or implementation in the project, Meta OpenXR package or XRI package. Microgesture therefore cannot be integrated against the current installed SDK. Adding the required Meta package is a project-level package change and requires user approval before proceeding. The XRI TeleportationProvider remains the supported destination locomotion path.
+
+All four LoadStable `ARContactSpawnTrigger` components on the left controller, right controller and both palms were disabled. Each was serialized to call `ObjectSpawner.SpawnObject`; disabling these components removes table-touch spawning in LoadStable while preserving the ObjectSpawner and unrelated MR interaction setup. SampleScene was not saved or modified.
+
+## Milestone 1 implementation: MR foundation and placement (2026-12-22)
+
+`Assets/LoadStable/Scripts/MRFoundation/MRFoundationPlacementController.cs` is attached to the existing `/MR Interaction Setup` scene object. Its serialized references point to the existing `ARSession`, XR Origin `ARPlaneManager`, tracked Main Camera and `/Enironment` installation root. XR Origin, camera tracking, Meta MR Template components and package configuration are preserved.
+
+### Floor data path
+
+The controller waits for `com.oculus.permission.USE_SCENE`, then requests horizontal AR planes from the existing AR Plane Manager. In the installed Meta OpenXR package, the Meta AR Foundation plane provider queries the saved Space Setup Scene Model rather than dynamically discovering planes. Meta’s provider maps semantic FLOOR entities to `ARPlane.classifications` (`PlaneClassifications.Floor`). The controller therefore accepts a tracked plane with the Floor classification, not just any horizontal plane. If none is available, the user can request Scene Capture through `MetaOpenXRSessionSubsystem.TryRequestSceneCapture()` and return to automatic plane polling. Outside Android/Quest, the UI explains that the saved Meta floor cannot be read in the Editor.
+
+### Placement and scenario handoff
+
+After floor availability, the controller establishes a floor normal and positions the installation root at the detected floor pose with Inspector-configurable offset/yaw. The current flow offers a fixed preview and confirmation; no user-controlled position/rotation adjustment is exposed. No plane extents, room bounds, walls, furniture or obstacle boundaries are used as placement constraints. The controller does not move the XR Origin. It exposes `IsPlacementConfirmed`, `ConfirmedInstallationPose`, `InstallationPlacementConfirmed`, and `StartScenarioRequested` for later Scenario Flow Manager integration. Start Scenario queues the initial XRI teleport to HandwheelPosition and raises a handoff event; no operation sequencing is included.
+
+The initial implementation created a camera-relative world-space Canvas. This approach was removed in the final UI correction below; this sentence is historical context only.
+
+## SampleScene foundation comparison and selective consolidation (2026-12-22)
+
+### Comparative findings
+
+| Area | SampleScene | LoadStable before consolidation | Result |
+|---|---|---|---|
+| MR rig/prefab | Same `MR Interaction Setup` prefab hierarchy; same XR Origin children, hand/controller objects, input managers, Near/Far and Poke interaction component structure | Same hierarchy and interaction setup | Reused in place; no rig replacement |
+| XR Origin camera height | XR Origin local position `(0,0,0)`; Camera Offset local position `(0,1.36144,0)`; serialized `m_CameraYOffset=1.36144` | XR Origin local position `(0,0.5,0)`; Camera Offset local position `(0,0,0)`; serialized `m_CameraYOffset=1.36144` | This left the rig's camera/hand tracking origin 0.86144 m lower in LoadStable than SampleScene's configured offset. LoadStable was aligned to the SampleScene local offsets. This is the identified serialized cause for the hand menu appearing displaced relative to the hand; device behavior still needs confirmation. |
+| Hand Menu | Same `HandMenu` source, Both/Either handedness setting, palm anchors, hand follow preset, gaze/hide options, and tracked-pose action references | Same component configuration, root/anchor transforms and action references | No arbitrary menu offset was applied. Follow behavior configuration is reused. Some nested menu layout transforms differ; they do not control the menu-to-hand follow pose. |
+| UI root | UI enabled; Coaching UI and Hand Menu Setup active | UI root enabled with Coaching UI and Hand Menu Setup active | Kept; Spatial Panel Manipulator and Tap Tooltip remain disabled, along with any other non-foundation direct UI children |
+| Coaching UI buttons | Button, audio, event trigger and poke affordance; Continue/Skip persistently target the working SampleScene GoalManager | Same pressable components; their serialized GoalManager targets were null, with references in GoalManager's UI fields mostly unassigned | Cleared LoadStable's stale persistent tutorial calls. App-owned controller listeners drive the existing buttons. SampleScene calls remain unchanged. |
+| GoalManager | Enabled and fully wired to four onboarding cards, tooltip, video, feature controller and ObjectSpawner; implements Welcome → Find Surfaces → Tap Surface → End | Disabled; coaching step/UI fields null, but ObjectSpawner and ARFeatureController references were serialized | Removed only the GoalManager component from the LoadStable scene instance. The SampleScene component and original prefab source remain unchanged. |
+| Object spawning | ObjectSpawner GameObject active. Four enabled ARContactSpawnTrigger components have UnityEvents to `ObjectSpawner.SpawnObject`. GoalManager subscribes to ObjectSpawner's C# `objectSpawned` event during the tap-surface tutorial step. | ObjectSpawner GameObject inactive. Four ARContactSpawnTrigger components were disabled but still had serialized SpawnObject calls. GoalManager component was disabled. | Cleared all four LoadStable trigger UnityEvents and kept the components disabled. No other serialized Spawn/Goal calls remain in the LoadStable scene. ObjectSpawner stays inactive. |
+| Permission and planes | Permission Manager processes on Awake; enables Meta USE_SCENE and Android scene-understanding permission groups. AR Session/Plane Manager and associated MR features present. | Same serialized Permission Manager settings and MR component structure | Kept these components/configuration and saved-floor path; no room-boundary logic added. |
+
+### Migration decision
+
+Use **A: selectively consolidate the existing SampleScene foundation in LoadStable**. LoadStable already references the same MR Interaction Setup prefab and Hand Menu Setup variant with the same interactors, hand anchors, input references and follow preset. The actual hand-menu root-cause delta was a two-transform XR Origin/Camera Offset arrangement, corrected in the LoadStable instance to match SampleScene. The UI correction needed scene-local button callback/visibility changes and removal of the tutorial-only GoalManager instance. A new scene derived from SampleScene would duplicate the same interaction rig and require migrating/enumerating the railway root, MR Foundation controller references, destination transforms and frozen chain. No evidence justifies that broader migration.
+
+### Spawn path audit
+
+`ARContactSpawnTrigger.OnTriggerEnter` accepts only an ARPlane collider (and optionally horizontal-up alignment), computes the contact point, then invokes its serialized `objectSpawnTriggered` UnityEvent. In SampleScene, all four controller/hand triggers call `ObjectSpawner.SpawnObject`. `ObjectSpawner.SpawnObject` calls `TrySpawnObject`, instantiates one of four template prefabs and raises its C# `objectSpawned` event. SampleScene GoalManager subscribes to that event only to advance/complete its tap tutorial; it is not itself the original spawn call. The LoadStable instance had the same four trigger callbacks, now disabled and cleared. LoadStable's tutorial buttons previously carried `ForceCompleteGoal`/`ForceEndAllGoals` method names with null targets; those persistent calls are cleared, and the LoadStable GoalManager component was removed. No other persistent spawn or GoalManager call was found in the LoadStable scene audit. The inactive ObjectSpawner GameObject remains as prefab content but is not referenced by active LoadStable callbacks.
+
+## MR Foundation final UI correction (2026-12-22)
+
+The controller binds to LoadStable `UI/Coaching UI`: `CoachingCardRoot/Card 1/Modal Text`, `Text Poke Button Continue`, and `Text Poke Button Skip`. Existing scene objects provide the pressable Button, AudioSource, EventTrigger and poke affordance. State changes update card text, button labels and active state. No Canvas, text or buttons are instantiated at runtime. Next Instruction and Restart remain handoff events; operation mechanics and Scenario Flow Manager remain out of scope.
+
+The scene `UI` parent is active. Only Coaching UI and Hand Menu Setup MR Template Variant are active direct children; Spatial Panel Manipulator and Tap Tooltip are disabled. Shared hand/controller interaction setup is outside that parent and remains active.
+
+The existing `Permissions Manager` was inspected in both scenes and left unchanged. Both use `m_ProcessPermissionsOnAwake=true` with the Meta `com.oculus.permission.USE_SCENE` and Android scene-understanding permission groups. The MR foundation controller continues observing/requesting the needed Scene permission and uses its separate Scene Capture retry path; there is no replacement of the template manager.
+
+Meta's official Microgesture guide specifies the OVRPlugin route and `MicroGestureUnityEventWrapper` feeding locomotion event broadcasters. Meta XR Interaction SDK 210.0 supports Unity 6000.0.66f2+, including this project's Unity 6000.6.8f1. The package set is `com.meta.xr.sdk.core`, `com.meta.xr.sdk.interaction` (Essentials), and `com.meta.xr.sdk.interaction.ovr` (full/OVR Interaction SDK); the OVR package requires Core and Essentials. Essentials' Unity XR path does not include Microgestures. Compatibility of the OVR input path with this project's OpenXR/Meta OpenXR, XRI 3.6.1 and XR Hands 1.9.0 rig is not established. No package or input/profile changes were made. See [Microgestures Locomotion](https://developers.meta.com/vr/documentation/unity/unity-isdk-locomotion-microgestures/) and [Interaction SDK package requirements](https://developers.meta.com/vr/documentation/unity/unity-isdk-packages-and-requirements/).
+
+### Remaining integration limits
+
+Quest permission result, saved Scene Model floor classification, Scene Capture return behavior, physical placement accuracy, and tracked hand/controller UI interaction remain unverified on hardware. Installation-root pivot/normal offset may need Inspector adjustment for the asset’s actual base geometry. The controller does not create or persist an AR anchor; confirmed placement lasts for the current scene session. Future operation sequencing should subscribe to the placement/start events rather than add operation logic here.

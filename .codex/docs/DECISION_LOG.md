@@ -4,6 +4,51 @@ Last reviewed: 2026-12-19
 
 Record confirmed decisions and constraints here. Items below derive from the supplied project instructions or verified project configuration; they are not claims of new implementation.
 
+## MR foundation correction decisions (2026-12-22)
+
+### D-009 â€” Reuse the existing Coaching UI pressable controls in LoadStable
+
+- **Status:** Implemented by runtime reference; Quest input remains unverified.
+- **Evidence:** SampleScene buttons use UGUI `Button`, `AudioSource`, `EventTrigger` and `XRPokeFollowAffordanceFill`; their Canvas uses `TrackedDeviceGraphicRaycaster`, and the EventSystem uses `XRUIInputModule`. `Assets/MRTemplateAssets/Prefabs/UI/ListItemButton.prefab` contains the same pressable/feedback components.
+- **Implementation (supersedes prior runtime-prefab wiring):** LoadStable controller binds to the existing `UI/Coaching UI` card and its `Text Poke Button Continue` and `Text Poke Button Skip`. It changes their text/visibility and adds controller callbacks at runtime while preserving scene Button, EventTrigger, AudioSource and poke affordance components. No runtime Canvas or button objects are created. Original SampleScene and MR Template assets remain unchanged.
+
+### D-010 â€” Keep the installation fixed and navigate to local player destinations
+
+- **Status:** Implemented; destination defaults need operation-area review.
+- **Evidence:** `Enironment` is the common parent of `Boggie` and `TrainTracks`. Four Transform children are under `Enironment/Operation Destinations` and their world poses are resolved at navigation time.
+- **Implementation:** Floor placement applies Inspector-configured local offset/yaw to the installation root; there are no user environment translation/rotation controls after spawn. XRI `TeleportationProvider` queues `TeleportRequest` objects using `MatchOrientation.TargetUpAndForward`. Start Scenario targets HandwheelPosition; later requests can target ChainPosition, LeftWedgePosition and RightWedgePosition.
+- **Initial local defaults:** Handwheel `(3.65, 0, 1.40)`, Chain `(3.65, 0, 3.50)`, Left Wedge `(3.65, 0, 2.54)`, Right Wedge `(3.65, 0, 0.28)`, each facing local Y `-90` degrees. These are adjustable navigation defaults, not RDSO procedure or acceptance criteria.
+- **Rationale:** XRI's provider moves the XR Origin through the existing LocomotionMediator/BodyTransformer while preserving the tracked camera's local transform. The controller does not move the tracked camera.
+
+### D-011 â€” Disable LoadStable table-contact sample spawning
+
+- **Status:** Implemented in LoadStable only.
+- **Evidence:** Four `ARContactSpawnTrigger` instances on both controller contact objects and both palms referenced `ObjectSpawner.SpawnObject` in their serialized UnityEvents. All four components are disabled in the LoadStable scene instance.
+- **Final consolidation:** All four LoadStable trigger callback arrays were cleared as well as keeping each trigger disabled. The ObjectSpawner GameObject remains inactive. The LoadStable GoalManager component and the stale Coaching UI tutorial button calls were removed/cleared. SampleScene and MR Template source assets are unchanged.
+- **Rationale:** Disconnects the touch-triggered sample path and tutorial callbacks while retaining the original pressable UI mechanics and avoiding changes to shared source assets.
+
+### D-012 â€” Microgesture requires a Meta SDK package decision
+
+- **Status:** Not implemented; package decision required.
+- **Evidence:** The project manifest/cache contains Meta OpenXR 2.6.1, XRI 3.6.1 and XR Hands 1.9.0, but no Meta XR Interaction SDK package. Searches of the project and installed package sources found no Microgesture Locomotion API or sample.
+- **Decision:** Do not invent or port Microgesture APIs from another SDK version. Use the existing XRI TeleportationProvider for predefined destinations. A Meta Microgesture integration requires approval to add/install its SDK package.
+
+### D-013 â€” Keep Microgesture investigation separate from the existing XRI locomotion
+
+- **Status:** Capability and package requirements investigated; integration not approved or implemented.
+- **Evidence:** Meta's official Microgesture guide says the feature is hand-tracking-specific and currently available through OVRPlugin. It uses `MicroGestureUnityEventWrapper` and locomotion event broadcasters. Official Interaction SDK release 210.0 requires Unity 6000.0.66f2 or later. The OVR integration package `com.meta.xr.sdk.interaction.ovr` requires Core `com.meta.xr.sdk.core` and Essentials `com.meta.xr.sdk.interaction`; the Essentials Unity XR integration does not include Microgestures. The project is on Unity 6000.6.8f1, Meta OpenXR 2.6.1, XRI 3.6.1 and XR Hands 1.9.0, without those Meta Interaction packages.
+- **Decision:** Do not install packages or change input/OpenXR configuration without user approval. Compatibility of the OVR Microgesture path with the current OpenXR/XRI rig must be established before integration. Existing destination-based XRI TeleportationProvider remains independent.
+- **Sources:** [Microgestures Locomotion](https://developers.meta.com/vr/documentation/unity/unity-isdk-locomotion-microgestures/), [Interaction SDK packages and requirements](https://developers.meta.com/vr/documentation/unity/unity-isdk-packages-and-requirements/), [Meta Interaction SDK package 210.0](https://developers.meta.com/vr/downloads/package/meta-xr-interaction-sdk-ovr-integration/).
+
+### D-014 â€” Consolidate the MR foundation selectively in LoadStable
+
+- **Status:** Implemented in the LoadStable scene instance; final Play Mode and device behavior remain unverified.
+- **Decision:** Keep the existing LoadStable scene and selectively align its shared MR prefab configuration with SampleScene. Do not derive a new scene from SampleScene.
+- **Evidence:** Both scenes already use the same `MR Interaction Setup` prefab hierarchy, identical tracked-hand anchors and TrackedPoseDriver action references, and identical HandMenu follow configuration and preset. The actual camera/rig offset differed: SampleScene XROrigin local Y `0`, Camera Offset Y `1.36144`; LoadStable had XROrigin Y `0.5`, Camera Offset Y `0`, while both XROrigin components serialized camera offset `1.36144`.
+- **Changes:** Set LoadStable XROrigin local position to `(0,0,0)` and Camera Offset local position to `(0,1.36144,0)`. Kept the existing Coaching UI and Hand Menu objects. Removed the LoadStable GoalManager component; cleared its two legacy Coaching button calls; disabled and cleared all four ARContactSpawnTrigger UnityEvents. No SampleScene or original prefab/source asset was changed.
+- **Rationale:** Reuses the already-present reference foundation and changes only the transform and scene-level callback deltas involved in the reported issues. A second MR scene would duplicate the same rig and require migrating/reattaching LoadStable's floor controller, installation and destination references.
+- **Verification limit:** The Unity Editor became non-responsive during OpenXR subsystem loading after the scene was saved; corrected behavior is supported by serialized inspection, not a completed final Play Mode test. See `TESTING_STATUS.md`.
+
 ## D-001 — Quest 3 is the target device
 
 - **Status:** Recorded project constraint.
@@ -101,3 +146,11 @@ See SYSTEM_ARCHITECTURE.md for Scene Understanding support/lifecycle, placement 
 ## Functional specification reference
 
 USER_FLOW.md captures the confirmed user experience and explicitly labels proposals, open decisions, and deferred work. This reference does not convert proposed APIs or component designs into decisions.
+
+## D-008 — Use Meta saved Scene Model floor planes for MR foundation (2026-12-22)
+
+- **Status:** Implemented in Milestone 1; Quest runtime behavior remains unverified.
+- **Evidence:** The installed `com.unity.xr.meta-openxr` package documentation and source describe `Xr Fb Scene` planes as Scene Model components from Meta Space Setup, semantic FLOOR mapping to `PlaneClassifications.Floor`, and `MetaOpenXRSessionSubsystem.TryRequestSceneCapture()` for prompting Space Setup. The Android OpenXR profile enables Meta AR Plane and Meta AR Session features, including `XR_FB_scene_capture`.
+- **Implementation:** The app-owned `MRFoundationPlacementController` uses the existing AR Session and AR Plane Manager, requests horizontal planes after the Scene permission, accepts only tracked semantic Floor planes, and can request Scene Capture when no floor is available. Placement uses the floor reference but deliberately ignores plane extents and physical room boundaries.
+- **Rationale:** This avoids treating generic horizontal detection as proof of a saved Space Setup floor, and leaves the existing XR Origin/camera tracking architecture intact.
+- **Limits:** Permission grant/denial, Scene Capture suspension/resume and floor availability must be verified on Quest 3. The installation root pivot/normal offset requires asset-specific review. Placement is not persisted with an AR anchor in this milestone. Start Scenario only emits a handoff event; operation sequence integration is deferred.

@@ -1,6 +1,6 @@
 # RDSO Load Stable MR Demo — User Flow Specification
 
-Last updated: 2026-12-21
+Last updated: 2026-12-22
 
 ## Status and interpretation
 
@@ -45,10 +45,11 @@ The application remains in this state until usable floor information becomes ava
 
 When floor information is available:
 - establish a floor reference;
-- let the user confirm the railway installation's position and orientation; and
+- place the railway at its Inspector-configured floor-relative installation Transform; and
+- let the user confirm that configured placement before proceeding; and
 - show the Start Scenario option after installation placement is ready.
 
-No room-boundary fit check should reject an otherwise valid installation position. The floor-relative placement method must not require arbitrary XR Origin movement.
+Do not expose user-controlled translation or rotation of the railway environment after it is placed. The train track and bogie remain fixed relative to each other under the installation root. No room-boundary fit check should reject an otherwise valid installation position. The floor-relative placement method must not require arbitrary XR Origin movement.
 
 ### Open decisions
 
@@ -58,10 +59,12 @@ Confirm which installed Scene Understanding API and room-data lifecycle will be 
 
 When the user selects Start Scenario:
 - begin the first operation, Handwheel Mechanism;
-- position the handwheel mechanism in the user's viewing area, relative to the user's current viewing direction; and
-- preserve the existing XR tracking architecture.
+- move the XR user rig to `HandwheelPosition` through the project's supported XRI locomotion/teleportation architecture; and
+- preserve the existing XR Origin, camera offset, tracking origin and headset tracking.
 
-This relative placement requirement does not authorize arbitrary XR Origin/camera-rig movement. The exact placement offset, distance, height, collision handling, and whether the user may reposition the mechanism are unresolved. This document does not define automatic locomotion.
+Operation destination Transforms are Inspector-configurable children of the railway installation root. Their local position and rotation are resolved to world space when navigation is requested, so they follow the floor-relative installation pose. Users do not reposition the railway to move between operations.
+
+The supported destination sequence is `HandwheelPosition` â†’ `ChainPosition` â†’ `LeftWedgePosition` â†’ `RightWedgePosition`. A later flow manager may request these transitions; this does not define or implement operation mechanics or sequence management. Optional manual Microgesture Locomotion is separate from these destination transitions.
 
 ## 3. Operation One — Handwheel Mechanism
 
@@ -103,6 +106,7 @@ Define the angular tracking reference frame, how clockwise is interpreted from t
 
 When the user selects Next Instruction after handwheel completion:
 - provide guidance towards the chain-locking operational area;
+- use `ChainPosition` when the operation flow requests movement to that area;
 - orient the user towards the bogie and railway track; and
 - reuse the project's existing hand-menu and quick-menu UI templates where appropriate.
 
@@ -169,6 +173,7 @@ The designated bogie cylinder and track section, detection-zone geometry/ownersh
 
 When the user selects Next Instruction after Chain Locking:
 - provide guidance towards the wedge-placement operational area;
+- use `LeftWedgePosition` and `RightWedgePosition` for the respective future operation transitions;
 - keep the hand menu available; and
 - let the user open Tools and select Wedge.
 
@@ -212,7 +217,7 @@ Provide a Restart/Reload Scenario option. Restart should return the user to a re
 
 ## 7. Shared UI and interaction requirements
 
-Reuse existing UI and hand-menu templates from SampleScene and LoadStable wherever appropriate. Required UI states/controls include:
+Reuse existing UI and hand-menu templates from SampleScene and LoadStable wherever appropriate. Pressable controls should retain the SampleScene `Button`, `EventTrigger`, `XRPokeFollowAffordanceFill`, audio feedback, `TrackedDeviceGraphicRaycaster`, and `XRUIInputModule` interaction pattern. Required UI states/controls include:
 - floor detection instructions and Start/retry entry point;
 - installation placement confirmation;
 - Start Scenario;
@@ -238,16 +243,22 @@ The system must not enable a later operation before the prior operation reports 
 
 ## 9. Deferred technical work
 
-Do not finalize or implement these items as part of the initial scope:
-- Meta hand-gesture teleportation;
-- automatic transitions between predefined operational positions;
-- locomotion implementation details;
+Do not implement operation mechanics or Scenario Flow Manager as part of the MR foundation correction. A supported XRI TeleportationProvider can serve the predefined destination requests. Meta Microgesture Locomotion is not present in the installed project SDK; its optional manual navigation integration remains blocked on approval for any required package change.
 - chain grab-force limiting;
 - chain stretch prevention;
 - chain joint-solver optimization; and
 - chain physics stability improvements.
 
 These remain separate future investigations. Deferred work does not remove the need to preserve the chain prototype constraint.
+
+### Confirmed MR foundation corrections (2026-12-22)
+
+- The railway environment root is `Enironment`, which parents the bogie and train tracks. It is placed from the configured floor-relative Transform and cannot be translated or rotated by the user after spawning.
+- Four local destination Transforms (`HandwheelPosition`, `ChainPosition`, `LeftWedgePosition`, `RightWedgePosition`) are children of the installation root and are resolved in world space at navigation time.
+- Use XRI `TeleportationProvider` for destination requests; do not move the tracked camera or arbitrarily move the XR Origin.
+- Reuse the SampleScene pressable button implementation by reference without modifying SampleScene or MR Template source assets.
+- Disable LoadStable table/contact spawning by disabling its `ARContactSpawnTrigger` components wired to `ObjectSpawner.SpawnObject`.
+- Microgesture support is not established by the installed packages. Do not add a package without user approval.
 
 ## 10. Classification of requirements and proposals
 
@@ -262,3 +273,9 @@ Open questions are called out in their relevant sections. Resolve with project e
 
 ### Deferred work
 Locomotion behavior and chain physics optimization are explicitly deferred as listed above. Physical padlock mechanics are also outside the initial chain scope.
+
+## Current scene UI implementation correction (2026-12-22)
+
+The current LoadStable implementation uses the existing `UI/Coaching UI` scene object and its first coaching card's text plus existing Continue and Skip pressable buttons. Runtime Canvas and button creation have been removed. The `UI` root is active with Coaching UI and Hand Menu Setup MR Template Variant active; other direct UI children are disabled. This implementation note does not change the confirmed complete user flow above. The four installation-local destinations and XRI TeleportationProvider remain the supported automatic navigation mechanism.
+
+Meta's current OVR Interaction SDK includes Microgesture locomotion, but the project does not include its package set. Meta's Interaction SDK Essentials Unity XR integration does not include Microgestures. Adding the OVR SDK/Core dependencies requires explicit package approval.

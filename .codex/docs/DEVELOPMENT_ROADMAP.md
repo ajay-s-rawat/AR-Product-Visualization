@@ -65,3 +65,34 @@ This ordering is proposed delivery planning, not a further user requirement. API
 ## Functional specification reference
 
 Use USER_FLOW.md as the detailed behavior and acceptance-scope reference when planning milestones. This roadmap's milestone order is proposed delivery sequencing, not added functional scope.
+
+## Initial MR foundation correction status (superseded 2026-12-22)
+
+Milestone 1 is implemented with the corrections below; earlier planned UI and placement descriptions above are historical and superseded where they conflict.
+
+- Earlier interim implementation reused the SampleScene-derived `ListItemButton` prefab at runtime. The final consolidation below replaces this with the existing scene Coaching UI.
+- Use the configured `Enironment` root with Inspector-configured floor-local offset/yaw and no user reposition controls after spawn.
+- Add four local player destination children and use XRI TeleportationProvider for destination requests. First transition targets HandwheelPosition; later calls can target ChainPosition, LeftWedgePosition and RightWedgePosition. Scenario sequencing remains a later flow-manager responsibility.
+- Disable LoadStable `ARContactSpawnTrigger` components wired to the sample ObjectSpawner.
+- Meta Microgesture Locomotion is not present in installed package sources. Its implementation remains blocked pending approval for any required package addition. XRI destination teleportation does not depend on Microgesture.
+
+**Next milestone:** Handwheel Operation remains the next feature milestone after the foundation's final Editor and Quest checks.
+
+## MR Foundation final corrections (2026-12-22)
+
+- Completed: controller now uses the scene's existing Coaching UI and pressable Continue/Skip controls; runtime Canvas/button generation is removed.
+- Completed: `UI` parent is active with Coaching UI and Hand Menu Setup MR Template Variant active. Other direct UI children remain disabled. Existing tracked UI input foundation remains enabled.
+- Preserved: saved Scene/Space permission, floor lookup and setup retry code; fixed `/Enironment` root; four child navigation destinations; XRI TeleportationProvider; disabled LoadStable touch-spawn triggers.
+- Editor validation: UI state/button callbacks and destination teleport request were inspected in Play Mode. Live Meta floor data and physical poke/hand-menu behavior are not available for verification in Editor.
+- Not built or deployed. Quest 3 verification remains outstanding.
+- Microgesture: Meta SDK 210.0 docs support it through the OVR Integration package, not the Essentials Unity XR-only package. Package IDs and dependencies are recorded in DECISION_LOG.md. Wait for explicit package approval before making package or input changes.
+
+**Next step:** User approval/decision on whether to add the Meta XR Core SDK, Interaction SDK Essentials and OVR Interaction SDK (210.0) for Microgesture investigation. This is independent of the existing XRI teleportation destinations and does not block the Handwheel milestone if Microgesture remains deferred.
+
+## SampleScene foundation consolidation (2026-12-22)
+
+- Recommended and implemented Option A: keep LoadStable and selectively consolidate the shared foundation; do not create a duplicate SampleScene-derived RDSO scene.
+- Corrected the LoadStable XR Origin/Camera Offset hierarchy to the working SampleScene values. Follow configuration and tracked hand input references were already identical.
+- Removed LoadStable's GoalManager component and its remaining tutorial button callbacks. Disabled and cleared the four surface-contact ObjectSpawner callbacks.
+- Saved scene successfully. Final Play Mode verification is pending because the Editor became non-responsive while initializing UnityOpenXR after entering Play Mode.
+- No build/APK or Quest deployment was attempted. Handwheel Operation follows foundation Editor/device checks.

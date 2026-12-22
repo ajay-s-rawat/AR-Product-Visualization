@@ -1,6 +1,6 @@
 # RDSO Load Stable Project Overview
 
-Last reviewed: 2026-12-19 (Unity scene and asset-reference audit).
+Last reviewed: 2026-12-22 (MR foundation corrections and XRI UI/locomotion wiring).
 
 ## Purpose and demo scope
 
@@ -21,13 +21,13 @@ Package presence alone does not establish which features are enabled in the acti
 ## Audited scenes
 
 - `Assets/Scenes/SampleScene.unity` is the primary MR template reference: five scene roots (`Environment`, `Lighting`, `MR Interaction Setup`, `UI`, `Permissions Manager`) with configured hand/controller interaction, plane detection, coaching UI, a hand-following settings menu, and a movable tutorial/video panel.
-- `Assets/LoadStable/Scenes/LoadStable.unity` is the RDSO scene reviewed in this audit. It reuses the MR template interaction setup and horizontal AR plane manager, and contains a frozen chain prototype plus railway model instances. It has no UI root; the template GoalManager is disabled with its UI references null. Several model roots are inactive.
+- `Assets/LoadStable/Scenes/LoadStable.unity` reuses the MR template interaction setup and horizontal AR plane manager, and contains the frozen chain prototype plus railway model instances. The app-owned MR foundation controller uses the existing `UI/Coaching UI` scene object and its SampleScene pressable controls. The `UI` root keeps Coaching UI and Hand Menu Setup MR Template Variant active; its other direct children are disabled. The GoalManager component was removed from this scene instance so template onboarding cannot control RDSO flow.
 - Sample UI prefabs and their reference dependencies are catalogued in `SYSTEM_ARCHITECTURE.md`; their presence in SampleScene does not mean they are wired into LoadStable.
 - The XRI samples under `Assets/Samples/XR Interaction Toolkit/3.5.1/` are present although the package manifest declares XR Interaction Toolkit `3.6.1`. Compatibility has not been runtime-validated.
 
 ## Current implementation picture
 
-The LoadStable hierarchy has a grabbable linked-chain prototype, but the audited scene/scripts show no task-specific chain-lock completion logic, wedge placement workflow, or wheel-knob rotation workflow. Horizontal AR plane detection is configured, but railway installation placement/preview/confirmation logic was not identified. These are implementation findings, not runtime test results. See `IMPLEMENTATION_STATUS.md`.
+The LoadStable hierarchy has a grabbable linked-chain prototype, but no task-specific chain-lock completion logic, wedge placement workflow, or wheel-knob rotation workflow. MR foundation placement is implemented around saved Meta Space Setup floor planes. Four installation-relative player destinations use XRI TeleportationProvider, and user-controlled railway translation/rotation is not exposed. See `IMPLEMENTATION_STATUS.md` and `SYSTEM_ARCHITECTURE.md`.
 
 Standalone passthrough visibility remains unresolved and investigation is deferred. No cause or fix was verified in this audit.
 
@@ -62,3 +62,13 @@ Proposed technical solutions, unresolved questions, and deferred work are tracke
 ## Detailed functional specification
 
 The complete user experience and state gates are specified in USER_FLOW.md. This overview is a summary; USER_FLOW.md is the detailed functional reference.
+
+## MR foundation correction status (2026-12-22)
+
+The `Enironment` root is the shared parent of bogie and track. Four child destination Transforms are configured locally under `Enironment/Operation Destinations`; XRI TeleportationProvider moves the rig, leaving the tracked camera transform under XROrigin control. The previous runtime ListItemButton approach was replaced by the existing LoadStable Coaching UI controls. The four LoadStable contact-spawn triggers are disabled and their ObjectSpawner callbacks cleared. See the comparative consolidation note in SYSTEM_ARCHITECTURE.md.
+
+## MR Foundation final corrections (2026-12-22)
+
+The runtime-instantiated UI was removed. `MRFoundationPlacementController` now binds to `UI/Coaching UI/CoachingCardRoot/Card 1/Modal Text`, `Text Poke Button Continue`, and `Text Poke Button Skip`. It changes the existing card text, button labels and visibility, preserving each scene button's Button, EventTrigger, AudioSource and `XRPokeFollowAffordanceFill`. The root `UI` is active; Coaching UI and Hand Menu Setup MR Template Variant are enabled, and Spatial Panel Manipulator and Tap Tooltip are disabled. Original SampleScene and MR Template assets are unchanged.
+
+The XR Origin local position and Camera Offset local Y now match SampleScene `(0,0,0)` and `(0,1.36144,0)` respectively; the serialized camera Y offset remains 1.36144. LoadStable's GoalManager scene component was removed and its stale button calls were cleared. Meta's current Microgesture documentation describes the feature as Interaction SDK OVR integration through OVRPlugin. Official package version 210.0 requires Unity 6000.0.66f2 or later, which includes this project's Unity 6000.6.8f1. The OVR integration requires Meta XR Core SDK and Interaction SDK Essentials. The Essentials-only Unity XR path does not provide Microgestures. No packages or project configuration were changed. See DECISION_LOG.md for sources and implications.
