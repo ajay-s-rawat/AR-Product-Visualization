@@ -247,3 +247,19 @@ Meta's official Microgesture guide specifies the OVRPlugin route and `MicroGestu
 ### Remaining integration limits
 
 Quest permission result, saved Scene Model floor classification, Scene Capture return behavior, physical placement accuracy, and tracked hand/controller UI interaction remain unverified on hardware. Installation-root pivot/normal offset may need Inspector adjustment for the asset’s actual base geometry. The controller does not create or persist an AR anchor; confirmed placement lasts for the current scene session. Future operation sequencing should subscribe to the placement/start events rather than add operation logic here.
+
+## Handwheel Operation implementation (2026-12-23)
+
+### Model and pivot
+
+The LoadStable instance at `/Environment/handwheelBrake` resolves to `Assets/LoadStable/3D/handwheelBrake.fbx`. The instance has one `MeshFilter`/`MeshRenderer`, no mesh children and no collider, Rigidbody or XRI component. Its imported mesh bounds are centered on local X/Y origin, with size about `(1.50, 1.50, 0.45)` before the instance's `0.25` scale. The circular wheel face is local X-Y, so the actual axle/rotation axis is local Z. `HandwheelRotationPivot` was added as an app-owned scene object at the model instance's original local pose. The model became an identity-transform child; its world position, rotation and scale remain unchanged. The pivot has a sphere collider of local radius `0.75` (about `0.1875 m` world radius at current scale), matching the wheel's radial extent.
+
+### Interaction and angle integration
+
+`HandwheelRotationController` is attached to that pivot and requires the installed XRI `XRGrabInteractable`. The interactable is configured for single selection, with its built-in position and rotation tracking off and its default grab transformers disabled. Existing direct/ray interactors continue to provide selection; the controller changes only pivot rotation about the configured local axis. Two-hand selection is intentionally not enabled. The installation root and `HandwheelPosition` destination are unchanged.
+
+Each selected interactor attach position is projected onto the plane perpendicular to the wheel axis. Consecutive projected vectors produce a signed incremental angle with `Vector3.SignedAngle`, avoiding Euler snapshots and preserving multiple revolutions. Clockwise means negative rotation when looking from the positive end of the configured axis; anticlockwise means positive. The serialized default axis is local +Z and the starter Inspector values are Clockwise, 360 degrees, and 180 degrees/second. These are implementation defaults and are configurable, not RDSO acceptance values. A per-frame delta is capped by speed × delta time; reverse motion can reduce progress to zero; progress is clamped to the target. Completion emits C# progress/completion events, optionally plays a referenced AudioSource, and uses `MRFoundationPlacementController.ShowOperationInstructions` for completion UI. `Lock After Completion` disables the grab interactable.
+
+### Boundaries and risks
+
+The controller uses a single tracked interactor because reliable two-hand angular arbitration has not been demonstrated with the installed interaction setup. The model's front/positive-Z side should be confirmed as the intended observer side before selecting the final Clockwise/Anticlockwise setting. The current collider is a spherical approximation; in-scene hand accessibility and grab feel require Editor XR simulation/headset checks. The wheel has no Rigidbody, and the controller writes only the pivot's rotation; runtime interaction stability still requires verification. The UI completion hook is optional and safely emits operation events if its reference is missing. This operation does not invoke Scenario Flow Manager or implement a Next Instruction transition.

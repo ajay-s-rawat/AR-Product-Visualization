@@ -6,6 +6,7 @@ using UnityEngine.UI;
 using UnityEngine.XR.ARFoundation;
 using UnityEngine.XR.ARSubsystems;
 using Unity.XR.CoreUtils;
+using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
 using UnityEngine.XR.OpenXR.Features.Meta;
 
@@ -26,6 +27,8 @@ namespace LoadStable.MRFoundation
             FloorAvailable,
             PlacingInstallation,
             PlacementConfirmed,
+            TeleportingToHandwheel,
+            TeleportFailed,
             ScenarioReady,
             OperationInstructions,
             ScenarioCompleted,
@@ -55,6 +58,15 @@ namespace LoadStable.MRFoundation
         [SerializeField] private float installationYawDegrees;
         [SerializeField] private float floorNormalOffset;
 
+#if UNITY_EDITOR
+        [Header("Editor-only Floor Testing")]
+        [SerializeField] private bool editorFloorReferenceTestingEnabled = true;
+        [SerializeField] private Transform editorFloorReference;
+#endif
+
+        [Header("Teleport Completion")]
+        [SerializeField, Min(1f)] private float teleportCompletionTimeoutSeconds = 15f;
+
         [Header("Player Operation Destinations (local to Installation Root)")]
         [SerializeField] private Transform handwheelPosition;
         [SerializeField] private Transform chainPosition;
@@ -73,6 +85,8 @@ namespace LoadStable.MRFoundation
         private ARPlane floorPlane;
         private WorkflowState state = WorkflowState.Initializing;
         private string statusMessage;
+        private bool waitingForStartTeleport;
+        private float startTeleportDeadline;
 
         /// <summary>Raised after the user confirms the installation pose.</summary>
         public event Action<Pose> InstallationPlacementConfirmed;
@@ -83,7 +97,11 @@ namespace LoadStable.MRFoundation
         public event Action RestartScenarioRequested;
 
         public WorkflowState CurrentState => state;
-        public bool IsPlacementConfirmed => state == WorkflowState.PlacementConfirmed || state == WorkflowState.ScenarioReady;
+        public bool IsPlacementConfirmed => state == WorkflowState.PlacementConfirmed ||
+                                    state == WorkflowState.TeleportingToHandwheel ||
+                                    state == WorkflowState.TeleportFailed ||
+                                    state == WorkflowState.ScenarioReady ||
+                                    state == WorkflowState.OperationInstructions;
         public Pose ConfirmedInstallationPose { get; private set; }
         public Transform InstallationRoot => installationRoot;
 
@@ -95,14 +113,20 @@ namespace LoadStable.MRFoundation
             BindCoachingUi();
         }
 
+        private void OnEnable()
+        {
+            if (teleportationProvider != null)
+                teleportationProvider.locomotionEnded += OnTeleportationEnded;
+        }
+
+        private void OnDisable()
+        {
+            if (teleportationProvider != null)
+                teleportationProvider.locomotionEnded -= OnTeleportationEnded;
+        }
+
         private void Start()
         {
-            if (planeManager == null)
-            {
-                SetState(WorkflowState.Error, "Floor detection is unavailable because the AR Plane Manager reference is missing.");
-                return;
-            }
-
             if (installationRoot == null)
             {
                 SetState(WorkflowState.Error, "Installation placement is unavailable because the railway installation reference is missing.");
@@ -110,6 +134,31 @@ namespace LoadStable.MRFoundation
             }
 
             ValidateOperationDestinations();
+
+#if UNITY_EDITOR
+            // This path exists only in Editor assemblies and only while the Editor is playing.
+            // It does not call Android permission APIs or alter the production Quest path.
+            if (Application.isEditor && Application.isPlaying && editorFloorReferenceTestingEnabled)
+            {
+                floorPlane = null;
+                if (editorFloorReference == null)
+                {
+                    SetState(WorkflowState.Error,
+                        "Editor floor testing is enabled, but Editor Floor Reference is not assigned. Assign a floor Transform in the Inspector.");
+                    return;
+                }
+
+                SetState(WorkflowState.FloorAvailable,
+                    "Editor floor reference is available. Continue to position the railway installation.");
+                return;
+            }
+#endif
+
+            if (planeManager == null)
+            {
+                SetState(WorkflowState.Error, "Floor detection is unavailable because the AR Plane Manager reference is missing.");
+                return;
+            }
 
             if (Application.platform == RuntimePlatform.Android)
             {
@@ -127,6 +176,12 @@ namespace LoadStable.MRFoundation
 
         private void Update()
         {
+            if (waitingForStartTeleport && Time.unscaledTime >= startTeleportDeadline)
+            {
+                FailStartTeleport("Teleportation did not finish before the timeout. Check the XRI TeleportationProvider and LocomotionMediator, then retry.");
+                return;
+            }
+
             // LoadStable's existing PermissionsManager requests USE_SCENE on Awake. Observe its
             // result so a grant advances automatically without requiring a second button press.
             if (state == WorkflowState.PermissionRequired &&
@@ -170,7 +225,7 @@ namespace LoadStable.MRFoundation
                 teleportationProvider = FindAnyObjectByType<TeleportationProvider>(FindObjectsInactive.Include);
             if (installationRoot == null)
             {
-                var installation = GameObject.Find("Enironment");
+                var installation = GameObject.Find("Enironment") ?? GameObject.Find("Environment");
                 if (installation != null)
                     installationRoot = installation.transform;
             }
@@ -212,6 +267,7 @@ namespace LoadStable.MRFoundation
                 case WorkflowState.FloorAvailable: BeginPlacement(); break;
                 case WorkflowState.PlacingInstallation: ConfirmPlacement(); break;
                 case WorkflowState.PlacementConfirmed: StartScenario(); break;
+                case WorkflowState.TeleportFailed: StartScenario(); break;
                 case WorkflowState.OperationInstructions:
                     if (operationNextAllowed) RequestNextInstruction();
                     break;
@@ -327,15 +383,41 @@ namespace LoadStable.MRFoundation
 
         private void BeginPlacement()
         {
-            if (floorPlane == null || installationRoot == null)
+            if (installationRoot == null || !TryGetFloorPose(out var floorPose))
                 return;
 
             var floorLocalOffset = installationOffsetInFloorSpace + Vector3.up * floorNormalOffset;
-            installationRoot.position = floorPlane.transform.TransformPoint(floorLocalOffset);
-            installationRoot.rotation = floorPlane.transform.rotation * Quaternion.Euler(0f, installationYawDegrees, 0f);
+            installationRoot.position = floorPose.position + floorPose.rotation * floorLocalOffset;
+            installationRoot.rotation = floorPose.rotation * Quaternion.Euler(0f, installationYawDegrees, 0f);
             installationRoot.gameObject.SetActive(true);
             SetState(WorkflowState.PlacingInstallation,
                 "The railway installation is at its configured floor-relative Transform. Confirm placement to continue. The environment cannot be repositioned from this screen.");
+        }
+
+        private bool TryGetFloorPose(out Pose pose)
+        {
+#if UNITY_EDITOR
+            if (Application.isEditor && Application.isPlaying && editorFloorReferenceTestingEnabled)
+            {
+                if (editorFloorReference != null)
+                {
+                    pose = new Pose(editorFloorReference.position, editorFloorReference.rotation);
+                    return true;
+                }
+
+                pose = default;
+                return false;
+            }
+#endif
+
+            if (floorPlane != null)
+            {
+                pose = new Pose(floorPlane.transform.position, floorPlane.transform.rotation);
+                return true;
+            }
+
+            pose = default;
+            return false;
         }
 
         private void ConfirmPlacement()
@@ -350,18 +432,42 @@ namespace LoadStable.MRFoundation
 
         private void StartScenario()
         {
-            if (!IsPlacementConfirmed)
+            if (!IsPlacementConfirmed || waitingForStartTeleport)
                 return;
+
+            waitingForStartTeleport = true;
+            startTeleportDeadline = Time.unscaledTime + Mathf.Max(1f, teleportCompletionTimeoutSeconds);
+            SetState(WorkflowState.TeleportingToHandwheel,
+                "Moving to HandwheelPosition. Please wait for the teleport to finish.");
 
             if (!NavigateTo(OperationDestination.Handwheel))
             {
-                statusMessage = "Start Scenario could not move to HandwheelPosition. Check the destination and XRI locomotion references.";
-                RefreshUi();
+                FailStartTeleport("Teleportation could not be queued. Check HandwheelPosition, the XR Origin and the XRI TeleportationProvider, then retry.");
                 return;
             }
+        }
 
-            SetState(WorkflowState.ScenarioReady, "Moving to HandwheelPosition. Operation mechanics and sequencing are not part of this milestone.");
+        private void OnTeleportationEnded(LocomotionProvider provider)
+        {
+            if (!waitingForStartTeleport || provider != teleportationProvider)
+                return;
+
+            waitingForStartTeleport = false;
+            SetState(WorkflowState.ScenarioReady,
+                "HandwheelPosition reached. The handwheel operation is ready.");
+
+            // The existing Coaching UI follows the user and can cover the nearby wheel. Hide it
+            // after locomotion; later operation feedback can reactivate the same UI object.
+            if (coachingUi != null)
+                coachingUi.SetActive(false);
+
             StartScenarioRequested?.Invoke();
+        }
+
+        private void FailStartTeleport(string message)
+        {
+            waitingForStartTeleport = false;
+            SetState(WorkflowState.TeleportFailed, message);
         }
 
         /// <summary>
@@ -431,6 +537,8 @@ namespace LoadStable.MRFoundation
         /// <summary>Presentation hook for a later operation presenter; this component does not own operation flow.</summary>
         public void ShowOperationInstructions(string instructions, bool allowNextInstruction)
         {
+            if (coachingUi != null)
+                coachingUi.SetActive(true);
             state = WorkflowState.OperationInstructions;
             statusMessage = instructions;
             operationNextAllowed = allowNextInstruction;
@@ -476,6 +584,8 @@ namespace LoadStable.MRFoundation
                 case WorkflowState.FloorAvailable: primaryLabel = "Place Installation"; break;
                 case WorkflowState.PlacingInstallation: primaryLabel = "Confirm Placement"; break;
                 case WorkflowState.PlacementConfirmed: primaryLabel = "Start Scenario"; break;
+                case WorkflowState.TeleportingToHandwheel: showPrimary = false; break;
+                case WorkflowState.TeleportFailed: primaryLabel = "Retry Start Scenario"; break;
                 case WorkflowState.OperationInstructions: primaryLabel = "Next Instruction"; showPrimary = operationNextAllowed; break;
                 case WorkflowState.ScenarioCompleted: primaryLabel = "Restart Scenario"; break;
                 case WorkflowState.Error: showPrimary = false; break;

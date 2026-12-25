@@ -68,3 +68,14 @@ In Editor, compilation succeeded and the startup panel rendered in Play Mode. Th
 - Removed only the GoalManager component from the LoadStable scene instance. Original SampleScene tutorial remains untouched.
 - Cleared all four serialized LoadStable surface-contact spawn event arrays while keeping all four trigger components disabled. Cleared the LoadStable Coaching UI persistent `ForceCompleteGoal`/`ForceEndAllGoals` calls; runtime controller listeners supply RDSO actions. ObjectSpawner GameObject remains inactive.
 - Systematic serialized callback scan found no other spawn/tutor Goal method entries in LoadStable.
+
+## Milestone 2 — Handwheel Operation (2026-12-23)
+
+Status: implemented in the LoadStable scene; XR input and in-headset behavior are not yet verified.
+
+- Added `Assets/LoadStable/Scripts/Handwheel/HandwheelRotationController.cs` and attached it to the app-owned `/Environment/HandwheelRotationPivot`.
+- The imported handwheel is one mesh at `/Environment/handwheelBrake` with local XY wheel face and local Z axle. The new pivot preserves the mesh's prior world pose and adds a sphere collider matching its current radial extent.
+- The pivot uses the existing XRI `XRGrabInteractable` and LoadStable interactors. Built-in grab pose tracking and default grab transformers are disabled; the controller applies only rotation about its configured local axis. Selection is single-hand pending proof of reliable two-hand behavior.
+- Inspector fields expose axis, direction, target degrees, speed limit, interaction enabled, lock-after-completion, optional completion audio and the existing MR Foundation controller reference. Defaults are +Z, Clockwise from +Z, 360 degrees and 180 degrees/second; values can be changed per installation/scenario.
+- Progress uses incremental signed projected-hand angles, caps each step by speed × delta time, permits reverse movement to reduce progress to zero, and clamps at target. Completion notifies C# events, calls the existing Coaching UI presentation hook when assigned, and disables the interactable when lock-after-completion is enabled.
+- `HandwheelPosition`, `/Environment`, track/bogie hierarchy and MR Foundation references remain unchanged. No operation sequence or chain/wedge mechanics were added.

@@ -74,3 +74,13 @@ Editor has no saved Meta floor Scene Model; live Scene/Space retrieval, permissi
 | Quest 3 Device Verified | Unverified | No new Quest deployment or testing. |
 
 Earlier Play Mode evidence predates the final XR offset and spawn-listener changes and does not establish that the menu now follows the hand or that the current UI callbacks work. Required follow-up: reopen/recover Unity Editor, run LoadStable in Editor with available XR simulation, then have the user verify physical hand following, poke, touch/no-spawn, floor retrieval and locomotion on Quest 3. No claim of functional Scene/Space or device validation is made for this consolidation.
+
+## Handwheel Operation validation (2026-12-23)
+
+| Verification level | Status | Evidence |
+|---|---|---|
+| Editor Verified | Partially verified | Unity recompiled the new controller with no compilation failure. Scene inspection verified the model remains at its previous world pose under the new pivot, the local-Z configuration, matching sphere collider, single-select XRGrabInteractable with position/rotation tracking off, assigned MR Foundation controller, and valid `HandwheelPosition` under `/Environment`. Editor evaluation exercised angle integration: eight 90-degree clockwise increments accumulated to 720; anticlockwise input advanced in the opposite sign; a 90 deg/s limit over 0.5s capped a 180-degree input to 45 degrees; reverse input reduced 45 to 15; target clamped at 360; and completion set the lock and disabled the interactable. Actual hand-driven selection/rotation was not simulated. |
+| Build Verified | Not run by request | No Android build or APK was generated. |
+| Quest 3 Device Verified | Unverified | No headset deployment or interaction test was performed. |
+
+Remaining Editor/device checks: validate the wheel's accessibility from the user's handwheel destination, continuous grab stability, correct Clockwise view from the installed face, speed feel, actual multi-turn input, Coaching UI poke/near/far behavior after completion, optional audio assignment, and lockout under live XR input. No two-hand support claim is made.

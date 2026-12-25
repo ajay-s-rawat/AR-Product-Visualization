@@ -96,3 +96,10 @@ Milestone 1 is implemented with the corrections below; earlier planned UI and pl
 - Removed LoadStable's GoalManager component and its remaining tutorial button callbacks. Disabled and cleared the four surface-contact ObjectSpawner callbacks.
 - Saved scene successfully. Final Play Mode verification is pending because the Editor became non-responsive while initializing UnityOpenXR after entering Play Mode.
 - No build/APK or Quest deployment was attempted. Handwheel Operation follows foundation Editor/device checks.
+
+## Milestone 2 — Handwheel Operation (2026-12-23)
+
+- Implemented a single-hand, local-axis handwheel interaction using the current LoadStable XRI grab architecture and existing Coaching UI completion surface.
+- Implemented and Editor-evaluated accumulated signed angle, speed cap, reverse-progress handling, target clamping and completion lock.
+- Keep the milestone open for live XRI interaction checks, confirmation of the intended Clockwise viewing side, and Quest 3 validation. Do not add two-hand arbitration until it is shown reliable. Do not begin chain/wedge operation mechanics in this milestone.
+- **Next milestone:** Chain Locking, after user review of handwheel interaction and a Quest 3 check; the frozen chain prototype constraints still apply.
