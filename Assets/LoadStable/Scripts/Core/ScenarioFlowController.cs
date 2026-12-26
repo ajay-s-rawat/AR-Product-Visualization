@@ -2,8 +2,10 @@
 using UnityEngine;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion;
 using UnityEngine.XR.Interaction.Toolkit.Locomotion.Teleportation;
+
 using LoadStable.MRFoundation;
 using LoadStable.Operations.Handwheel;
+using LoadStable.Operations.Chain;
 using LoadStable.Tools;
 
 namespace LoadStable.Operations
@@ -14,14 +16,18 @@ namespace LoadStable.Operations
         [SerializeField] private MRFoundationPlacementController foundationController;
         [SerializeField] private HandwheelRotationController handwheelController;
         [SerializeField] private ChainDeploymentController chainDeploymentController;
+        [SerializeField] private ChainOperationController chainOperationController;
         [SerializeField] private TeleportationProvider teleportationProvider;
         [SerializeField] private GameObject coachingUI;
 
-
         private bool waitingForChainTeleport;
+        private bool waitingForLeftWedgeTeleport;
+
+        private bool chainOperationCompleted;
+        private bool leftWedgeTeleportCompleted;
 
         private void OnEnable()
-        {            
+        {
             if (foundationController != null)
                 foundationController.NextInstructionRequested += OnNextInstruction;
 
@@ -31,6 +37,8 @@ namespace LoadStable.Operations
             if (chainDeploymentController != null)
                 chainDeploymentController.ChainDeployed += OnChainDeployed;
 
+            if (chainOperationController != null)
+                chainOperationController.OperationCompleted += OnChainOperationCompleted;
         }
 
         private void OnDisable()
@@ -43,20 +51,15 @@ namespace LoadStable.Operations
 
             if (chainDeploymentController != null)
                 chainDeploymentController.ChainDeployed -= OnChainDeployed;
+
+            if (chainOperationController != null)
+                chainOperationController.OperationCompleted -= OnChainOperationCompleted;
         }
 
         private void OnNextInstruction()
         {
-            if (waitingForChainTeleport)
+            if (waitingForChainTeleport || waitingForLeftWedgeTeleport)
                 return;
-
-            if (handwheelController == null ||
-                !handwheelController.IsComplete)
-            {
-                Debug.LogWarning(
-                    "Handwheel operation must be completed before proceeding.", this);
-                return;
-            }
 
             if (foundationController == null ||
                 teleportationProvider == null)
@@ -66,15 +69,53 @@ namespace LoadStable.Operations
                 return;
             }
 
+            // Stage 2: Chain completed. Proceed to left wedge position.
+            if (chainOperationCompleted)
+            {
+                if (leftWedgeTeleportCompleted)
+                    return;
+
+                waitingForLeftWedgeTeleport = true;
+
+                if (coachingUI != null)
+                    coachingUI.SetActive(false);
+
+                bool queued = foundationController.NavigateTo(
+                    MRFoundationPlacementController.OperationDestination.LeftWedge);
+
+                if (!queued)
+                {
+                    waitingForLeftWedgeTeleport = false;
+
+                    if (coachingUI != null)
+                        coachingUI.SetActive(true);
+
+                    foundationController.ShowOperationInstructions(
+                        "Unable to navigate to Left Wedge Position. Check the teleport configuration and try again.",
+                        true);
+                }
+
+                return;
+            }
+
+            // Stage 1: Handwheel completed. Proceed to chain position.
+            if (handwheelController == null ||
+                !handwheelController.IsComplete)
+            {
+                Debug.LogWarning(
+                    "Handwheel operation must be completed before proceeding.", this);
+                return;
+            }
+
             waitingForChainTeleport = true;
 
             if (coachingUI != null)
                 coachingUI.SetActive(false);
 
-            bool queued = foundationController.NavigateTo(
+            bool chainQueued = foundationController.NavigateTo(
                 MRFoundationPlacementController.OperationDestination.Chain);
 
-            if (!queued)
+            if (!chainQueued)
             {
                 waitingForChainTeleport = false;
 
@@ -89,15 +130,29 @@ namespace LoadStable.Operations
 
         private void OnLocomotionEnded(LocomotionProvider provider)
         {
-            if (!waitingForChainTeleport ||
-                provider != teleportationProvider)
+            if (provider != teleportationProvider)
                 return;
 
-            waitingForChainTeleport = false;
+            if (waitingForChainTeleport)
+            {
+                waitingForChainTeleport = false;
 
-            foundationController.ShowOperationInstructions(
-                "You have reached Chain Position. Select Chain from the Tool Spawner to deploy the chain.",
-                false);
+                foundationController.ShowOperationInstructions(
+                    "You have reached Chain Position. Select Chain from the Tool Spawner to deploy the chain.",
+                    false);
+
+                return;
+            }
+
+            if (waitingForLeftWedgeTeleport)
+            {
+                waitingForLeftWedgeTeleport = false;
+                leftWedgeTeleportCompleted = true;
+
+                foundationController.ShowOperationInstructions(
+                    "You have reached Left Wedge Position. Select Wedge from the Tool Spawner to begin wedge placement.",
+                    false);
+            }
         }
 
         private void OnChainDeployed()
@@ -107,8 +162,24 @@ namespace LoadStable.Operations
 
             foundationController.ShowOperationInstructions(
                 "Chain deployed. Grab the chain and route it around the designated bogie section and underneath the rail. Bring both endpoints together to complete chain locking.",
-                false
-            );
+                false);
+        }
+
+        private void OnChainOperationCompleted()
+        {
+            if (chainOperationCompleted)
+                return;
+
+            chainOperationCompleted = true;
+
+            Debug.Log("ScenarioFlowController: Chain operation completed.", this);
+
+            if (foundationController == null)
+                return;
+
+            foundationController.ShowOperationInstructions(
+                "Chain locking completed successfully. Select Next Instruction to proceed to wedge placement.",
+                true);
         }
     }
 }

@@ -20,6 +20,14 @@ namespace LoadStable.Operations.Chain
         [Header("Detection")]
         [SerializeField] private LayerMask chainDetectionLayers = ~0;
 
+        [Tooltip("Interval between physics detection passes, in seconds.")]
+        [SerializeField, Min(0.02f)]
+        private float detectionInterval = 0.1f;
+
+        [Header("Zone Visual Feedback")]
+        [SerializeField] private Color triggeredColor = Color.green;
+        [SerializeField] private Color notTriggeredColor = Color.red;
+
         [Header("Endpoint Detection")]
         [SerializeField, Min(0.001f)]
         private float endpointConnectionDistance = 0.10f;
@@ -34,12 +42,29 @@ namespace LoadStable.Operations.Chain
         private Transform firstLink;
         private Transform lastLink;
 
+        private float nextDetectionTime;
+
         private readonly Dictionary<Collider, Transform> colliderToLink = new();
 
         private readonly Collider[] overlapResults = new Collider[128];
 
+        private readonly Dictionary<Renderer, MaterialPropertyBlock>
+            originalPropertyBlocks = new();
+
+        private MaterialPropertyBlock feedbackBlock;
+
+        private bool[] zoneOccupied;
+
+        private static readonly int BaseColorId =
+            Shader.PropertyToID("_BaseColor");
+
+        private static readonly int ColorId =
+            Shader.PropertyToID("_Color");
+
         private void Awake()
         {
+            feedbackBlock = new MaterialPropertyBlock();
+
             if (generatedChain == null)
             {
                 Debug.LogError("GeneratedChain is not assigned.", this);
@@ -64,7 +89,14 @@ namespace LoadStable.Operations.Chain
             firstLink = generatedChain.GetChild(0);
             lastLink = generatedChain.GetChild(generatedChain.childCount - 1);
 
+            zoneOccupied = new bool[requiredZones != null
+                ? requiredZones.Length
+                : 0];
+
             CacheChainColliders();
+            CacheZoneVisuals();
+
+            SetAllZonesInactive();
         }
 
         private void CacheChainColliders()
@@ -89,47 +121,86 @@ namespace LoadStable.Operations.Chain
             }
         }
 
+        private void CacheZoneVisuals()
+        {
+            if (requiredZones == null)
+                return;
+
+            foreach (Collider zone in requiredZones)
+            {
+                if (zone == null)
+                    continue;
+
+                Renderer[] renderers =
+                    zone.GetComponentsInChildren<Renderer>(true);
+
+                foreach (Renderer zoneRenderer in renderers)
+                {
+                    if (zoneRenderer == null ||
+                        originalPropertyBlocks.ContainsKey(zoneRenderer))
+                        continue;
+
+                    MaterialPropertyBlock original =
+                        new MaterialPropertyBlock();
+
+                    zoneRenderer.GetPropertyBlock(original);
+
+                    originalPropertyBlocks.Add(zoneRenderer, original);
+                }
+            }
+        }
+
         private void FixedUpdate()
         {
             if (IsComplete)
                 return;
 
-            if (!generatedChain.gameObject.activeInHierarchy)
-                return;
-
-            if (!deploymentController.HasDeployed)
-                return;
-
-            if (!AreAllZonesOccupied())
-                return;
-
-            if (!AreEndpointsConnected())
-                return;
-
-            CompleteOperation();
-        }
-
-        private bool AreAllZonesOccupied()
-        {
-            if (requiredZones == null || requiredZones.Length == 0)
-                return false;
-
-            foreach (Collider zone in requiredZones)
+            // Detection is inactive until deployment.
+            if (!deploymentController.HasDeployed ||
+                !generatedChain.gameObject.activeInHierarchy)
             {
-                if (zone == null)
-                    return false;
-
-                if (!IsZoneOccupied(zone))
-                    return false;
+                SetAllZonesInactive();
+                return;
             }
 
-            return true;
+            // Limit physics queries to the configured interval.
+            if (Time.fixedTime < nextDetectionTime)
+                return;
+
+            nextDetectionTime = Time.fixedTime +
+                                Mathf.Max(0.02f, detectionInterval);
+
+            EvaluateOperation();
+        }
+
+        private void EvaluateOperation()
+        {
+            if (requiredZones == null || requiredZones.Length == 0)
+                return;
+
+            bool allZonesOccupied = true;
+
+            for (int i = 0; i < requiredZones.Length; i++)
+            {
+                Collider zone = requiredZones[i];
+
+                bool occupied = zone != null && IsZoneOccupied(zone);
+
+                zoneOccupied[i] = occupied;
+
+                UpdateZoneVisual(zone, occupied);
+
+                if (!occupied)
+                    allZonesOccupied = false;
+            }
+
+            // Both conditions are evaluated during the same detection pass.
+            if (allZonesOccupied && AreEndpointsConnected())
+                CompleteOperation();
         }
 
         private bool IsZoneOccupied(Collider zone)
         {
-            // Use the zone's world-space bounds.
-            // This works for Box Colliders and other Collider types.
             Bounds bounds = zone.bounds;
 
             int hitCount = Physics.OverlapBoxNonAlloc(
@@ -168,9 +239,51 @@ namespace LoadStable.Operations.Chain
             return distance <= endpointConnectionDistance;
         }
 
+        private void UpdateZoneVisual(Collider zone, bool occupied)
+        {
+            if (zone == null || feedbackBlock == null)
+                return;
+
+            Renderer[] renderers =
+                zone.GetComponentsInChildren<Renderer>(true);
+
+            Color color = occupied
+                ? triggeredColor
+                : notTriggeredColor;
+
+            foreach (Renderer zoneRenderer in renderers)
+            {
+                if (zoneRenderer == null)
+                    continue;
+
+                feedbackBlock.Clear();
+                feedbackBlock.SetColor(BaseColorId, color);
+                feedbackBlock.SetColor(ColorId, color);
+
+                zoneRenderer.SetPropertyBlock(feedbackBlock);
+            }
+        }
+
+        private void SetAllZonesInactive()
+        {
+            foreach (var entry in originalPropertyBlocks)
+            {
+                if (entry.Key != null)
+                    entry.Key.SetPropertyBlock(entry.Value);
+            }
+
+            if (zoneOccupied != null)
+                Array.Clear(zoneOccupied, 0, zoneOccupied.Length);
+        }
+
         private void CompleteOperation()
         {
+            if (IsComplete)
+                return;
+
             IsComplete = true;
+
+            SetAllZonesInactive();
 
             Debug.Log("Chain locking operation completed.", this);
 
@@ -181,24 +294,14 @@ namespace LoadStable.Operations.Chain
         public void ResetOperation()
         {
             IsComplete = false;
+            nextDetectionTime = 0f;
+
+            SetAllZonesInactive();
         }
 
-        //private void OnDrawGizmosSelected()
-        //{
-        //    if (requiredZones == null)
-        //        return;
-
-        //    Gizmos.color = Color.green;
-
-        //    foreach (Collider zone in requiredZones)
-        //    {
-        //        if (zone == null)
-        //            continue;
-
-        //        Bounds bounds = zone.bounds;
-
-        //        Gizmos.DrawWireCube(bounds.center, bounds.size);
-        //    }
-        //}
+        private void OnDisable()
+        {
+            SetAllZonesInactive();
+        }
     }
 }
