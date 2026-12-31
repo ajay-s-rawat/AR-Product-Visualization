@@ -191,7 +191,7 @@ MonoBehaviour:
   m_latencyOptimization: 0
   m_autoColorSubmissionMode: 1
   m_colorSubmissionModes:
-    m_List: 00000000
+    m_List: 00000000i
   m_depthSubmissionMode: 0
   m_spacewarpMotionVectorTextureFormat: 0
   m_optimizeBufferDiscards: 0
@@ -1048,7 +1048,7 @@ MonoBehaviour:
   - {fileID: 3652565005324530276}
   customLoaderName: 
   m_renderMode: 1
-  m_latencyOptimization: 0
+  m_latencyOptimization: 1
   m_autoColorSubmissionMode: 1
   m_colorSubmissionModes:
     m_List: 00000000i
@@ -1619,7 +1619,7 @@ MonoBehaviour:
   nameUi: 'Android XR: Anchors'
   version: 0.1.0
   featureIdInternal: com.unity.openxr.feature.arfoundation-androidxr-anchor
-  openxrExtensionStrings: XR_ANDROID_trackables
+  openxrExtensionStrings: XR_ANDROID_trackables XR_ANDROID_device_anchor_persistence
   company: Unity Technologies
   priority: 0
   targetOpenXRApiVersion: 
@@ -1919,7 +1919,7 @@ MonoBehaviour:
   m_latencyOptimization: 1
   m_autoColorSubmissionMode: 1
   m_colorSubmissionModes:
-    m_List: 00000000
+    m_List: 00000000i
   m_depthSubmissionMode: 0
   m_spacewarpMotionVectorTextureFormat: 0
   m_optimizeBufferDiscards: 0
@@ -1945,7 +1945,7 @@ MonoBehaviour:
   nameUi: 'Android XR: Anchors'
   version: 0.1.0
   featureIdInternal: com.unity.openxr.feature.arfoundation-androidxr-anchor
-  openxrExtensionStrings: XR_ANDROID_trackables
+  openxrExtensionStrings: XR_ANDROID_trackables XR_ANDROID_device_anchor_persistence
   company: Unity Technologies
   priority: 0
   targetOpenXRApiVersion: 
@@ -2147,8 +2147,19 @@ MonoBehaviour:
   features:
   - {fileID: -4952000796976196145}
   - {fileID: -2491787981907955443}
+  - {fileID: 3901769188569978388}
+  - {fileID: 7091089395245050371}
   - {fileID: 1951018764672190297}
+  - {fileID: 1201144327200937178}
+  - {fileID: 4516540796792614953}
+  - {fileID: 2369964101777512396}
+  - {fileID: -1611489418916706445}
+  - {fileID: -1478198216392586985}
   - {fileID: 2569829961061686938}
+  - {fileID: 8474196478141329072}
+  - {fileID: 3543915582023950663}
+  - {fileID: 4416075123812760481}
+  - {fileID: 7425135492068938912}
   - {fileID: 2287003450481494527}
   - {fileID: 8306122736625590588}
   - {fileID: 5191136607646899970}
@@ -2158,6 +2169,8 @@ MonoBehaviour:
   - {fileID: -3846335136845076156}
   - {fileID: 4681200711722324571}
   - {fileID: 7011950827455191797}
+  - {fileID: -8119743583277094516}
+  - {fileID: 3870041897139955016}
   - {fileID: -2435442203200508377}
   - {fileID: 1319110879864311695}
   - {fileID: 4159488731773155621}
@@ -2170,11 +2183,13 @@ MonoBehaviour:
   - {fileID: -8169811520713400255}
   - {fileID: 1225229891580235517}
   - {fileID: -5341480767641357417}
+  - {fileID: -7281321711616371785}
   - {fileID: 8566065205911682659}
   - {fileID: -396232969936738352}
   - {fileID: -532194121422872633}
   - {fileID: 783439433049242180}
   - {fileID: 4486631924995925811}
+  - {fileID: -4343407831287785578}
   - {fileID: -465092213662548301}
   - {fileID: 3376753766441564465}
   - {fileID: 2812386270381160496}
@@ -2184,21 +2199,6 @@ MonoBehaviour:
   - {fileID: -8549710497411994019}
   - {fileID: -2351749185442687150}
   - {fileID: -6086513884656706645}
-  - {fileID: -7281321711616371785}
-  - {fileID: -1478198216392586985}
-  - {fileID: 4516540796792614953}
-  - {fileID: 3901769188569978388}
-  - {fileID: 7091089395245050371}
-  - {fileID: 2369964101777512396}
-  - {fileID: 8474196478141329072}
-  - {fileID: 4416075123812760481}
-  - {fileID: -1611489418916706445}
-  - {fileID: 1201144327200937178}
-  - {fileID: 3543915582023950663}
-  - {fileID: 7425135492068938912}
-  - {fileID: -4343407831287785578}
-  - {fileID: 3870041897139955016}
-  - {fileID: -8119743583277094516}
   customLoaderName: 
   m_renderMode: 1
   m_latencyOptimization: 0
@@ -2393,7 +2393,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 2a24be4b5ebfe5f4d8ed1de9b25cb7aa, type: 3}
   m_Name: HandCommonPosesInteraction Standalone
   m_EditorClassIdentifier: 
-  m_enabled: 0
+  m_enabled: 1
   nameUi: Hand Interaction Poses
   version: 0.0.1
   featureIdInternal: com.unity.openxr.feature.input.handinteractionposes
@@ -2459,7 +2459,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f028123e2efe1d443875bc7609b4a98b, type: 3}
   m_Name: PalmPoseInteraction Standalone
   m_EditorClassIdentifier: 
-  m_enabled: 0
+  m_enabled: 1
   nameUi: Palm Pose
   version: 0.0.1
   featureIdInternal: com.unity.openxr.feature.input.palmpose
