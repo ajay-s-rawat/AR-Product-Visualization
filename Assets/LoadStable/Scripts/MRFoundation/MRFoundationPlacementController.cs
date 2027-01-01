@@ -58,11 +58,10 @@ namespace LoadStable.MRFoundation
         [SerializeField] private float installationYawDegrees;
         [SerializeField] private float floorNormalOffset;
 
-#if UNITY_EDITOR
-        [Header("Editor-only Floor Testing")]
-        [SerializeField] private bool editorFloorReferenceTestingEnabled = true;
-        [SerializeField] private Transform editorFloorReference;
-#endif
+        [Header("Floor Reference Mode")]
+        [Tooltip("When enabled, uses Meta Quest Space Setup floor data. When disabled, uses Fixed Floor Reference without scanning (works in both Editor and builds).")]
+        [SerializeField] private bool useRealSpace = true;
+        [SerializeField] private Transform fixedFloorReference;
 
         [Header("Teleport Completion")]
         [SerializeField, Min(1f)] private float teleportCompletionTimeoutSeconds = 15f;
@@ -101,7 +100,8 @@ namespace LoadStable.MRFoundation
                                     state == WorkflowState.TeleportingToHandwheel ||
                                     state == WorkflowState.TeleportFailed ||
                                     state == WorkflowState.ScenarioReady ||
-                                    state == WorkflowState.OperationInstructions;
+                                    state == WorkflowState.OperationInstructions ||
+                                    state == WorkflowState.ScenarioCompleted;
         public Pose ConfirmedInstallationPose { get; private set; }
         public Transform InstallationRoot => installationRoot;
 
@@ -135,24 +135,20 @@ namespace LoadStable.MRFoundation
 
             ValidateOperationDestinations();
 
-#if UNITY_EDITOR
-            // This path exists only in Editor assemblies and only while the Editor is playing.
-            // It does not call Android permission APIs or alter the production Quest path.
-            if (Application.isEditor && Application.isPlaying && editorFloorReferenceTestingEnabled)
+            if (!useRealSpace)
             {
                 floorPlane = null;
-                if (editorFloorReference == null)
+                if (fixedFloorReference == null)
                 {
                     SetState(WorkflowState.Error,
-                        "Editor floor testing is enabled, but Editor Floor Reference is not assigned. Assign a floor Transform in the Inspector.");
+                        "Use Real Space is disabled, but Fixed Floor Reference is not assigned. Assign a floor Transform in the Inspector.");
                     return;
                 }
 
                 SetState(WorkflowState.FloorAvailable,
-                    "Editor floor reference is available. Continue to position the railway installation.");
+                    "Fixed floor reference is available. Continue to position the railway installation.");
                 return;
             }
-#endif
 
             if (planeManager == null)
             {
@@ -396,19 +392,17 @@ namespace LoadStable.MRFoundation
 
         private bool TryGetFloorPose(out Pose pose)
         {
-#if UNITY_EDITOR
-            if (Application.isEditor && Application.isPlaying && editorFloorReferenceTestingEnabled)
+            if (!useRealSpace)
             {
-                if (editorFloorReference != null)
+                if (fixedFloorReference != null)
                 {
-                    pose = new Pose(editorFloorReference.position, editorFloorReference.rotation);
+                    pose = new Pose(fixedFloorReference.position, fixedFloorReference.rotation);
                     return true;
                 }
 
                 pose = default;
                 return false;
             }
-#endif
 
             if (floorPlane != null)
             {
@@ -549,6 +543,14 @@ namespace LoadStable.MRFoundation
         public void ShowScenarioCompleted()
         {
             SetState(WorkflowState.ScenarioCompleted, "Load Stabilization Completed");
+        }
+
+        /// <summary>Returns the workflow state to ScenarioReady after a scenario restart teleport.</summary>
+        public void ResetToScenarioReady()
+        {
+            if (coachingUi != null)
+                coachingUi.SetActive(false);
+            SetState(WorkflowState.ScenarioReady, "HandwheelPosition reached. The handwheel operation is ready.");
         }
 
         private void RequestNextInstruction()

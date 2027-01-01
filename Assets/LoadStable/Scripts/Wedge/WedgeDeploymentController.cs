@@ -1,4 +1,5 @@
 
+using System;
 using UnityEngine;
 
 namespace LoadStable.Tools
@@ -14,6 +15,12 @@ namespace LoadStable.Tools
 
         private GameObject leftWedge;
         private GameObject rightWedge;
+
+        public GameObject LeftWedge => leftWedge;
+        public GameObject RightWedge => rightWedge;
+
+        /// <summary>Raised when a wedge is spawned. Argument is true for left, false for right.</summary>
+        public event Action<bool> WedgeDeployed;
 
         public int SpawnedCount
         {
@@ -47,6 +54,7 @@ namespace LoadStable.Tools
                     leftWedgeSpawnPoint.rotation);
 
                 leftWedge.name = "Left_Wedge";
+                WedgeDeployed?.Invoke(true);
                 return true;
             }
 
@@ -61,6 +69,7 @@ namespace LoadStable.Tools
                     rightWedgeSpawnPoint.rotation);
 
                 rightWedge.name = "Right_Wedge";
+                WedgeDeployed?.Invoke(false);
                 return true;
             }
 

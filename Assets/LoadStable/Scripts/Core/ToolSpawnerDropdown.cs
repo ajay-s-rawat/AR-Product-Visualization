@@ -1,4 +1,4 @@
-
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 
@@ -6,6 +6,13 @@ namespace LoadStable.Tools
 {
     public sealed class ToolSpawnerDropdown : MonoBehaviour
     {
+        public enum AllowedTool
+        {
+            None,
+            Chain,
+            Wedge
+        }
+
         [Header("Existing Hand Menu Dropdown")]
         [SerializeField] private TMP_Dropdown toolDropdown;
 
@@ -13,7 +20,10 @@ namespace LoadStable.Tools
         [SerializeField] private ChainDeploymentController chainController;
         [SerializeField] private WedgeDeploymentController wedgeController;
 
+        private AllowedTool allowedTool = AllowedTool.None;
         private bool isHandlingSelection;
+
+        public AllowedTool CurrentAllowedTool => allowedTool;
 
         private void Awake()
         {
@@ -24,7 +34,6 @@ namespace LoadStable.Tools
             }
 
             ConfigureDropdown();
-
             toolDropdown.onValueChanged.AddListener(OnToolSelected);
         }
 
@@ -34,16 +43,35 @@ namespace LoadStable.Tools
                 toolDropdown.onValueChanged.RemoveListener(OnToolSelected);
         }
 
+        public void SetAllowedTool(AllowedTool tool)
+        {
+            allowedTool = tool;
+
+            if (toolDropdown != null)
+                ConfigureDropdown();
+        }
+
         private void ConfigureDropdown()
         {
             toolDropdown.ClearOptions();
 
-            toolDropdown.AddOptions(new System.Collections.Generic.List<string>
+            switch (allowedTool)
             {
-                "Select Tool",
-                "Chain",
-                "Wedge"
-            });
+                case AllowedTool.Chain:
+                    toolDropdown.AddOptions(new List<string> { "Select Tool", "Chain" });
+                    toolDropdown.interactable = true;
+                    break;
+
+                case AllowedTool.Wedge:
+                    toolDropdown.AddOptions(new List<string> { "Select Tool", "Wedge" });
+                    toolDropdown.interactable = true;
+                    break;
+
+                default:
+                    toolDropdown.AddOptions(new List<string> { "No Tool Required" });
+                    toolDropdown.interactable = false;
+                    break;
+            }
 
             toolDropdown.SetValueWithoutNotify(0);
             toolDropdown.RefreshShownValue();
@@ -51,25 +79,25 @@ namespace LoadStable.Tools
 
         private void OnToolSelected(int index)
         {
-            if (isHandlingSelection)
+            if (isHandlingSelection || index <= 0)
                 return;
 
             isHandlingSelection = true;
 
-            switch (index)
+            switch (allowedTool)
             {
-                case 1:
+                case AllowedTool.Chain:
                     if (chainController != null)
                         chainController.DeployChain();
                     break;
 
-                case 2:
+                case AllowedTool.Wedge:
                     if (wedgeController != null)
                         wedgeController.SpawnNextWedge();
                     break;
             }
 
-            // Reset to placeholder so the same tool can be selected again.
+            // Reset to placeholder so the dropdown stays clean.
             toolDropdown.SetValueWithoutNotify(0);
             toolDropdown.RefreshShownValue();
 
